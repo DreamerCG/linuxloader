@@ -232,9 +232,12 @@ def _game_kind(rom: Path, /) -> str:
         return "goldcaptain"
     if "piraterevenge" in flat:
         return "piraterevenge"
+    # IGS drum, piano, fish and E2100 games use linuxloader's own input.
+    # This includes We Dancing Online 2, Panda Family and EZ Touch, whose
+    # cabinet packages need their runtime libraries added to LD_LIBRARY_PATH.
     if any(k in flat for k in (
         "percussionmaster", "rockfever", "muzibox", "fishhunter",
-        "oceanparty", "demonhunter", "heroofrobots",
+        "oceanparty", "demonhunter", "heroofrobots", "wedancing", "pandafamily", "eztouch",
     )) or flat.startswith("scratch"):
         return "igsown"
     if re.search(r'speeddriver[234]', re.sub(r'[^a-z0-9]', '', name)):
@@ -275,7 +278,7 @@ def _game_kind(rom: Path, /) -> str:
         return "driving"
     if "motogp" in flat:
         return "motogp"
-    if re.search(r"(maximumtune|wmmt|wmn)4", re.sub(r"[^a-z0-9]", "", name)):
+    if re.search(r"(maximumtune|wmmt|wmn)[45]", re.sub(r"[^a-z0-9]", "", name)):
         return "wmmt4"
     if "wangan" in name or "maximum tune" in name:
         return "driving"
@@ -678,8 +681,12 @@ class LinuxLoader(Emulator):
                 library_dirs.insert(0, str(links))
             library_dirs.extend(str(d) for d in dirs)
         if kind == "igsown":
+            # IGS packages: Rock Fever 4 ships runtime/; Panda Family's
+            # libIGS_API.so is in runtime/lib; EZ Touch's libraries are in
+            # lib/ and its own uClibc is in runtime/lib.
             library_dirs.remove(str(game_dir / "lib"))
-            dirs = [game_dir / "lib", game_dir / "libso", game_dir, game_dir.parent / "lib", game_dir.parent / "data" / "so"]
+            dirs = [game_dir / "lib", game_dir / "runtime" / "lib", game_dir / "libso", game_dir / "runtime", game_dir,
+                    game_dir.parent / "lib", game_dir.parent / "data" / "so"]
             library_dirs[:0] = [str(d) for d in dirs if d.is_dir()]
         if kind == "occpinball":
             # Its lib/ is the cabinet's /game/dynamic/lib, with its glibc.
