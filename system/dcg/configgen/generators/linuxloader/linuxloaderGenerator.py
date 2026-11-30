@@ -68,9 +68,10 @@ _logger = logging.getLogger(__name__)
 # Dead Heat). Their buttons are their own (_PAD_DEADHEAT,
 # _PAD_DHRIDERS). Maximum Heat 3D (Dead Heat's later build) drives as Dead
 # Heat.
-# Wangan Midnight Maximum Tune 4 (WMN4r at the rom's top) drives as the
-# driving games (left stick or wheel, R2 gas, L2 brake), its buttons and
-# sequential gears its own (_PAD_WMMT4). Its libcurl (32-bit, absent from
+# Wangan Midnight Maximum Tune 4 (WMN4r at the rom's top) and 5DX+ (WMN5r)
+# drive as the driving games (left stick or wheel, R2 gas, L2 brake), their
+# buttons and sequential gears their own (_PAD_WMMT4; in 5DX+'s menus the
+# gas pedal decides). Its libcurl (32-bit, absent from
 # Batocera) is a shim beside linuxloader (wmmt4/): linuxloader answers its
 # servers itself.
 #
@@ -148,7 +149,9 @@ _logger = logging.getLogger(__name__)
 # FHSKLv2-8p in game/ (game/lib). The IGS E2100 games too (game/ dumps):
 # Ocean Party (OceanParty), Demon Hunter (zombie) and Scratch (SWIN) in
 # game/ (game/lib), Hero of Robots in game/exe (child_linux; ../data/so,
-# ../lib). The drums: a pad's shoulders, triggers and
+# ../lib). Percussion Master 2 / Plus, Rock Fever 4 (runtime/) and We
+# Dancing Online 2 (lib/), Panda Family (runtime/lib, lib/), EZ Touch (lib/,
+# the mouse its touch screen): their dumps at the image's root. The drums: a pad's shoulders, triggers and
 # face buttons; MuziBox's piano: shoulders, triggers, face buttons and the
 # d-pad's up/down; Fish Hunter: four seats, the stick or d-pad turns, a or
 # R2 fires, firing puts a coin in (free play). Start, Back coin, R3 test.
@@ -590,7 +593,7 @@ def _game_kind(rom: Path, /) -> str:
         return 'piraterevenge'
     # IGS's drum, guitar, piano and fish games: linuxloader's own input.
     if any(k in flat for k in ('percussionmaster', 'rockfever', 'muzibox', 'fishhunter',
-                               'oceanparty', 'demonhunter', 'heroofrobots')) or flat.startswith('scratch'):
+                               'oceanparty', 'demonhunter', 'heroofrobots', 'wedancing', 'pandafamily', 'eztouch')) or flat.startswith('scratch'):
         return 'igsown'
     if re.search(r'speeddriver[234]', re.sub(r'[^a-z0-9]', '', name)):
         return 'speeddriver234'
@@ -637,8 +640,9 @@ def _game_kind(rom: Path, /) -> str:
     # driving games; up/down are its volume buttons.
     if 'motogp' in re.sub(r'[^a-z]', '', name):
         return 'motogp'
-    # Wangan Midnight Maximum Tune 4 (Namco ES1): its own buttons and gears.
-    if re.search(r'(maximumtune|wmmt|wmn)4', re.sub(r'[^a-z0-9]', '', name)):
+    # Wangan Midnight Maximum Tune 4 and 5DX+ (Namco ES1): their own buttons
+    # and gears.
+    if re.search(r'(maximumtune|wmmt|wmn)[45]', re.sub(r'[^a-z0-9]', '', name)):
         return 'wmmt4'
     # Wangan Midnight Maximum Tune 3 (Namco N2): wheel, pedals, view button.
     if 'wangan' in name or 'maximum tune' in name:
@@ -1092,9 +1096,12 @@ class LinuxloaderGenerator(Generator):
         if kind == 'igsown':
             # Their own libraries first, as their run scripts have them:
             # libso/ (libcasmcard.so), lib/ and the ELF's directory, PM3's
-            # ../lib, libso/ and ../data/so.
+            # ../lib, libso/ and ../data/so, Rock Fever 4's runtime/, Panda
+            # Family's runtime/lib (libIGS_API.so), after lib/ (EZ Touch's
+            # uClibc stand-ins there, its own uClibc in runtime/lib).
             library_dirs.remove(str(game_dir / 'lib'))
-            dirs = [game_dir / 'lib', game_dir / 'libso', game_dir, game_dir.parent / 'lib', game_dir.parent / 'data' / 'so']
+            dirs = [game_dir / 'lib', game_dir / 'runtime' / 'lib', game_dir / 'libso', game_dir / 'runtime', game_dir,
+                    game_dir.parent / 'lib', game_dir.parent / 'data' / 'so']
             library_dirs[:0] = [str(d) for d in dirs if d.is_dir()]
         if kind == 'occpinball':
             # Its lib/ is the cabinet's /game/dynamic/lib, with its glibc.
