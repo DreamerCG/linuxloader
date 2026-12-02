@@ -19,7 +19,7 @@ from batocera_launch.types import HotkeysContext
 
 _logger = logging.getLogger(__name__)
 LINUXLOADER_DIR: Final = Path("/userdata/system/dcg/emulators/linuxloader")
-LINUXLOADER_CONFIG: Final = CONFIGS / "linuxloader"
+LINUXLOADER_CONFIG: Final = CONFIGS / "linuxloader_teknoparrot"
 
 _GUN_BUTTONS: Final = {
     "left": ("BUTTON_1", ecodes.BTN_LEFT),
