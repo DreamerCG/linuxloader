@@ -207,7 +207,7 @@ _logger = logging.getLogger(__name__)
 # TMNT has four independent joystick players and Page Up/Page Down volume.
 
 LINUXLOADER_DIR: Final = Path('/userdata/system/dcg/emulators/linuxloader')
-LINUXLOADER_CONFIG: Final = CONFIGS / 'linuxloader'
+LINUXLOADER_CONFIG: Final = CONFIGS / 'linuxloader_teknoparrot'
 
 # Batocera gun button -> linuxloader evdev input, first match wins. Trigger
 # fires; on a Sinden, button 1 (rear right) starts and button 2 (front right)
