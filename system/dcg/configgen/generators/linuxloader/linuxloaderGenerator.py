@@ -68,6 +68,13 @@ _logger = logging.getLogger(__name__)
 # Dead Heat). Their buttons are their own (_PAD_DEADHEAT,
 # _PAD_DHRIDERS). Maximum Heat 3D (Dead Heat's later build) drives as Dead
 # Heat.
+# Gundam: Bonds of the Battlefield (kind gundam, the station dump with
+# n_gun_station_rel_opt_es1) reads the first pad itself through SDL: left
+# and right sticks the two levers, L2/R2 the pedals, the face buttons and
+# shoulders the levers' buttons; the generator maps only the common buttons
+# (Start, Select coin, R3 test, L3 service), no gun or mouse. Its Banapassport
+# card is inserted by linuxloader once a play is paid for, and its online
+# servers (matching, pilot database) are linuxloader's own.
 # Wangan Midnight Maximum Tune 4 (WMN4r at the rom's top) and 5DX+ (WMN5r)
 # drive as the driving games (left stick or wheel, R2 gas, L2 brake), their
 # buttons and sequential gears their own (_PAD_WMMT4; in 5DX+'s menus the
@@ -151,7 +158,8 @@ _logger = logging.getLogger(__name__)
 # game/ (game/lib), Hero of Robots in game/exe (child_linux; ../data/so,
 # ../lib). Percussion Master 2 / Plus, Rock Fever 4 (runtime/) and We
 # Dancing Online 2 (lib/), Panda Family (runtime/lib, lib/), EZ Touch (lib/,
-# the mouse its touch screen): their dumps at the image's root. The drums: a pad's shoulders, triggers and
+# the mouse its touch screen), Vibraphone (lib/, its data/p0 written): their
+# dumps at the image's root. The drums: a pad's shoulders, triggers and
 # face buttons; MuziBox's piano: shoulders, triggers, face buttons and the
 # d-pad's up/down; Fish Hunter: four seats, the stick or d-pad turns, a or
 # R2 fires, firing puts a coin in (free play). Start, Back coin, R3 test.
@@ -593,7 +601,8 @@ def _game_kind(rom: Path, /) -> str:
         return 'piraterevenge'
     # IGS's drum, guitar, piano and fish games: linuxloader's own input.
     if any(k in flat for k in ('percussionmaster', 'rockfever', 'muzibox', 'fishhunter',
-                               'oceanparty', 'demonhunter', 'heroofrobots', 'wedancing', 'pandafamily', 'eztouch')) or flat.startswith('scratch'):
+                               'oceanparty', 'demonhunter', 'heroofrobots', 'wedancing', 'pandafamily', 'eztouch',
+                               'vibraphone')) or flat.startswith('scratch'):
         return 'igsown'
     if re.search(r'speeddriver[234]', re.sub(r'[^a-z0-9]', '', name)):
         return 'speeddriver234'
@@ -640,6 +649,11 @@ def _game_kind(rom: Path, /) -> str:
     # driving games; up/down are its volume buttons.
     if 'motogp' in re.sub(r'[^a-z]', '', name):
         return 'motogp'
+    # Gundam: Bonds of the Battlefield (Namco ES1): linuxloader reads the
+    # pad itself (twin levers on the sticks, pedals on the triggers); no
+    # gun or pointer on its lever buttons.
+    if 'senjonokizuna' in flat or ('gundam' in flat and ('bonds' in flat or 'kizuna' in flat)):
+        return 'gundam'
     # Wangan Midnight Maximum Tune 4 and 5DX+ (Namco ES1): their own buttons
     # and gears.
     if re.search(r'(maximumtune|wmmt|wmn)[45]', re.sub(r'[^a-z0-9]', '', name)):
@@ -656,6 +670,8 @@ def _game_kind(rom: Path, /) -> str:
         return 'deadheat'
     if 'tanktanktank' in flat:
         return 'tank'
+    if 'counterstrike' in flat or 'csneo' in flat:
+        return 'csneo'
     if 'doodlejump' in flat:
         return 'doodlejump'
     if 'dealornodeal' in flat or 'dealornotdeal' in flat:
@@ -907,10 +923,75 @@ class LinuxloaderGenerator(Generator):
             },
         )
 
+    def _csneo(self, system, rom: Path, game_dir: Path, gameResolution, /) -> Command.Command:
+        """Counter Strike NEO (Namco N2): GoldSrc's hlds_amd started directly,
+        without linuxloader (docs/csneo.md). The engine embeds the cabinet's
+        NVIDIA GL driver; csneo/libcsneo_display.so binds its gl* to the
+        system libGL and serves its adm* calls over GLX, beside the SDL-1.2
+        wrapper (5-bit visuals), NVIDIA's Cg 3.1 runtime and a real GLU.
+        The dump's own loader (glibc 2.40, as its csneo2/linux/lib) runs it,
+        so the engine's RPATH glibc and the loader match. Its fixed 1024x768
+        window is scaled to the screen by gamescope."""
+        linux = game_dir / 'csneo2' / 'linux'
+        lib = game_dir / 'csneo2' / 'lib'
+        runtime = LINUXLOADER_DIR / 'csneo'
+        # Axis C++ (the cabinet DB client) reads $AXISCPP_DEPLOY/etc/axiscpp.conf;
+        # the dump's own names /app/mnt/contents2 paths, and without a parser
+        # and transport its DB thread calls a NULL factory.
+        axis = Path('/tmp/csneo-axis')
+        mkdir_if_not_exists(axis / 'etc')
+        mkdir_if_not_exists(axis / 'lib')
+        for name in ('libaxis_xercesc.so.0', 'libaxis2_transport.so.0'):
+            link = axis / 'lib' / name
+            link.unlink(missing_ok=True)
+            link.symlink_to(lib / name)
+        (axis / 'etc' / 'axiscpp.conf').write_text(
+            f'XMLParser:{axis}/lib/libaxis_xercesc.so.0\nTransport_http:{axis}/lib/libaxis2_transport.so.0\n'
+        )
+        # The shim first: it and the wrapper both define SDL_PollEvent and
+        # SDL_SetEventFilter, and the shim's (coins, test, key codes) must win.
+        preload = [runtime / 'libcsneo_display.so', runtime / 'libSDL-1.2.so.0', runtime / 'libCg.so',
+                   runtime / 'libCgGL.so', Path('/lib32/libGLU.so.1')]
+        # Sound: the engine embeds Loki's OpenAL (OSS /dev/dsp, which the
+        # shim hides: ALSA's OSS emulation crashes it); its al*/alc* calls go
+        # through the PLT, so the system's OpenAL Soft takes them over.
+        if Path('/lib32/libopenal.so.1').exists():
+            preload.append(Path('/lib32/libopenal.so.1'))
+        # The loader's own options, not LD_PRELOAD/LD_LIBRARY_PATH: gamescope
+        # (64-bit) stays out of them.
+        command = [
+            str(lib / 'ld-linux.so.2'),
+            '--preload', ':'.join(str(p) for p in preload),
+            '--library-path', ':'.join(['/lib32', '/lib32/pulseaudio', str(lib), str(linux)]),
+            './hlds_amd', '-game', 'czero', '-console', '-norestart',
+        ]
+        if not system.config.get_bool('gamescope'):
+            command = [
+                'gamescope', '-W', str(gameResolution['width']), '-H', str(gameResolution['height']),
+                '-w', '1024', '-h', '768', '-f', '-S', 'fit', '-F', 'linear', '--', *command,
+            ]
+        # The shim's store server keeps the players (member card, name,
+        # saved settings and stats) here.
+        saves = Path('/userdata/saves') / system.name / rom.stem / 'players'
+        mkdir_if_not_exists(saves)
+        os.chdir(linux)
+        return Command.Command(
+            array=command,
+            env={
+                'AXISCPP_DEPLOY': str(axis),
+                'CSNEO_SAVE_DIR': str(saves),
+                'LIBGL_DRIVERS_PATH': '/lib32/dri:/usr/lib/dri',
+                'SPA_PLUGIN_DIR': '/lib32/spa-0.2:/usr/lib/spa-0.2',
+                'PIPEWIRE_MODULE_DIR': '/lib32/pipewire-0.3:/usr/lib/pipewire-0.3',
+            },
+        )
+
     def generate(self, system, rom, playersControllers, metadata, guns, wheels, gameResolution):
         game_dir = rom if rom.is_dir() else rom.parent
         # A .squashfs rom arrives as its overlay mount, named after the image.
         kind = _game_kind(rom)
+        if kind == 'csneo' and (game_dir / 'csneo2' / 'linux' / 'hlds_amd').is_file():
+            return self._csneo(system, rom, game_dir, gameResolution)
         mkdir_if_not_exists(LINUXLOADER_CONFIG)
         config_file = LINUXLOADER_CONFIG / 'linuxloader.ini'
 
@@ -935,6 +1016,11 @@ class LinuxloaderGenerator(Generator):
         # Rockin' Bowl-O-Rama: its own 640x480, scaled to the screen.
         if kind == 'bowl':
             conf['Display'].update({'WIDTH': '640', 'HEIGHT': '480', 'FULLSCREEN': '1'})
+        # EZ Touch and Percussion Master Kids: their Geode's 640x480
+        # picture, SDL 1.2's full screen scaling it (a window would stay
+        # 640x480).
+        if any(k in re.sub(r'[^a-z]', '', rom.name.lower()) for k in ('eztouch', 'percussionmasterkids')):
+            conf['Display']['FULLSCREEN'] = '1'
         # Go Go Strike: Allegro's 640x480 window, gamescope scales it.
         if kind == 'gogostrike':
             conf['Display'].update({'WIDTH': '640', 'HEIGHT': '480'})
@@ -1097,12 +1183,17 @@ class LinuxloaderGenerator(Generator):
             # Their own libraries first, as their run scripts have them:
             # libso/ (libcasmcard.so), lib/ and the ELF's directory, PM3's
             # ../lib, libso/ and ../data/so, Rock Fever 4's runtime/, Panda
-            # Family's runtime/lib (libIGS_API.so), after lib/ (EZ Touch's
-            # uClibc stand-ins there, its own uClibc in runtime/lib).
+            # Family's runtime/lib (libIGS_API.so), after lib/. Not a runtime/
+            # lib that is the cabinet's uClibc root (EZ Touch's: its old
+            # libgcc_s, libpthread and libz would replace the host's, the
+            # host's libstdc++ then failing; its uClibc stand-ins in lib/).
             library_dirs.remove(str(game_dir / 'lib'))
-            dirs = [game_dir / 'lib', game_dir / 'runtime' / 'lib', game_dir / 'libso', game_dir / 'runtime', game_dir,
+            runtime_lib = game_dir / 'runtime' / 'lib'
+            if (runtime_lib / 'ld-uClibc.so.0').exists():
+                runtime_lib = None
+            dirs = [game_dir / 'lib', runtime_lib, game_dir / 'libso', game_dir / 'runtime', game_dir,
                     game_dir.parent / 'lib', game_dir.parent / 'data' / 'so']
-            library_dirs[:0] = [str(d) for d in dirs if d.is_dir()]
+            library_dirs[:0] = [str(d) for d in dirs if d is not None and d.is_dir()]
         if kind == 'occpinball':
             # Its lib/ is the cabinet's /game/dynamic/lib, with its glibc.
             library_dirs.remove(str(game_dir / 'lib'))

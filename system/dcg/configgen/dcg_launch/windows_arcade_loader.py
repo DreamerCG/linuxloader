@@ -29,8 +29,7 @@ from dcg_launch.gamescope_options import (
 # The rom is a game dump directory holding <gameid>.windowsloader (the executable path
 # relative to the dump root): ES lists that file, the game id selects the profile. Or the
 # dump packed as a .squashfs image: Batocera Launch mounts it and hands the mounted
-# directory, whose .windowsloader marker gives the game ID; needs_overlayfs() gives it a
-# writable overlay kept in
+# directory; needs_overlayfs() gives it a writable overlay kept in
 # /userdata/saves/<system>/<image name> (the game's save data in the dump's WindowsLoader folder).
 #
 # The ES options are written as an extra profile layer (--profile), merged over the game's
@@ -181,6 +180,13 @@ class WindowsArcadeLoader(Emulator):
         if freeplay in ('0', '1'):
             # the common free play option (the loader's default: on)
             env_keys['WAL_FREEPLAY'] = _yaml_scalar(freeplay)
+        splitscreen = self.config.get("wal_splitscreen")
+        if splitscreen in ("off", "vertical", "horizontal", "monitors"):
+            # two linked instances, for the games whose profile can run split screen
+            env_keys["WAL_SPLITSCREEN"] = json.dumps(splitscreen)
+        players = self.config.get("wal_splitscreen_players")
+        if players in ("2", "3", "4"):
+            env_keys["WAL_SPLITSCREEN_PLAYERS"] = json.dumps(players)
 
         keyboard = self.config.get("wal_keyboard")
         if keyboard in ("0", "1"):
