@@ -238,6 +238,7 @@ def _game_kind(rom: Path, /) -> str:
     if any(k in flat for k in (
         "percussionmaster", "rockfever", "muzibox", "fishhunter",
         "oceanparty", "demonhunter", "heroofrobots", "wedancing", "pandafamily", "eztouch",
+        "vibraphone",
     )) or flat.startswith("scratch"):
         return "igsown"
     if re.search(r'speeddriver[234]', re.sub(r'[^a-z0-9]', '', name)):
@@ -278,6 +279,11 @@ def _game_kind(rom: Path, /) -> str:
         return "driving"
     if "motogp" in flat:
         return "motogp"
+    # Gundam: Bonds of the Battlefield (Namco ES1): linuxloader reads the
+    # pad itself (twin levers on the sticks, pedals on the triggers); no
+    # gun or pointer on its lever buttons.
+    if "senjonokizuna" in flat or ("gundam" in flat and ("bonds" in flat or "kizuna" in flat)):
+        return "gundam"
     if re.search(r"(maximumtune|wmmt|wmn)[45]", re.sub(r"[^a-z0-9]", "", name)):
         return "wmmt4"
     if "wangan" in name or "maximum tune" in name:
@@ -290,6 +296,8 @@ def _game_kind(rom: Path, /) -> str:
         return "deadheat"
     if "tanktanktank" in flat:
         return "tank"
+    if "counterstrike" in flat or "csneo" in flat:
+        return "csneo"
     if "doodlejump" in flat:
         return "doodlejump"
     if "dealornodeal" in flat or "dealornotdeal" in flat:
@@ -509,10 +517,75 @@ class LinuxLoader(Emulator):
     def execution_path(self) -> Path:
         return LINUXLOADER_DIR
 
+    def _csneo(self, rom: Path, game_dir: Path, /) -> Command:
+        """Run Counter Strike NEO directly with its cabinet runtime."""
+        linux = game_dir / "csneo2" / "linux"
+        lib = game_dir / "csneo2" / "lib"
+        runtime = LINUXLOADER_DIR / "csneo"
+
+        axis = Path("/tmp/csneo-axis")
+        (axis / "etc").mkdir(parents=True, exist_ok=True)
+        (axis / "lib").mkdir(parents=True, exist_ok=True)
+        for name in ("libaxis_xercesc.so.0", "libaxis2_transport.so.0"):
+            link = axis / "lib" / name
+            link.unlink(missing_ok=True)
+            link.symlink_to(lib / name)
+        (axis / "etc" / "axiscpp.conf").write_text(
+            f"XMLParser:{axis}/lib/libaxis_xercesc.so.0\n"
+            f"Transport_http:{axis}/lib/libaxis2_transport.so.0\n"
+        )
+
+        preload = [
+            runtime / "libcsneo_display.so",
+            runtime / "libSDL-1.2.so.0",
+            runtime / "libCg.so",
+            runtime / "libCgGL.so",
+            Path("/lib32/libGLU.so.1"),
+        ]
+        openal = Path("/lib32/libopenal.so.1")
+        if openal.exists():
+            preload.append(openal)
+
+        command = [
+            str(lib / "ld-linux.so.2"),
+            "--preload", ":".join(str(path) for path in preload),
+            "--library-path", ":".join(["/lib32", "/lib32/pulseaudio", str(lib), str(linux)]),
+            "./hlds_amd", "-game", "czero", "-console", "-norestart",
+        ]
+        if not self.config.get_bool("gamescope"):
+            command = [
+                "gamescope",
+                "-W", str(self.resolution.width),
+                "-H", str(self.resolution.height),
+                "-w", "1024",
+                "-h", "768",
+                "-f",
+                "-S", "fit",
+                "-F", "linear",
+                "--",
+                *command,
+            ]
+
+        saves = Path("/userdata/saves") / str(self.system) / rom.stem / "players"
+        saves.mkdir(parents=True, exist_ok=True)
+        os.chdir(linux)
+        return Command(
+            args=command,
+            env={
+                "AXISCPP_DEPLOY": str(axis),
+                "CSNEO_SAVE_DIR": str(saves),
+                "LIBGL_DRIVERS_PATH": "/lib32/dri:/usr/lib/dri",
+                "SPA_PLUGIN_DIR": "/lib32/spa-0.2:/usr/lib/spa-0.2",
+                "PIPEWIRE_MODULE_DIR": "/lib32/pipewire-0.3:/usr/lib/pipewire-0.3",
+            },
+        )
+
     async def configure(self) -> Command:
         rom = self.rom
         game_dir = rom if rom.is_dir() else rom.parent
         kind = _game_kind(rom)
+        if kind == "csneo" and (game_dir / "csneo2" / "linux" / "hlds_amd").is_file():
+            return self._csneo(rom, game_dir)
         LINUXLOADER_CONFIG.mkdir(parents=True, exist_ok=True)
         config_file = LINUXLOADER_CONFIG / "linuxloader.ini"
 
@@ -534,6 +607,9 @@ class LinuxLoader(Emulator):
         evdev = conf["EVDEV"]
         if kind == "bowl":
             conf["Display"].update({"WIDTH": "640", "HEIGHT": "480", "FULLSCREEN": "1"})
+        # EZ Touch and Percussion Master Kids use a 640x480 picture.
+        if any(k in re.sub(r"[^a-z]", "", rom.name.lower()) for k in ("eztouch", "percussionmasterkids")):
+            conf["Display"]["FULLSCREEN"] = "1"
         # Go Go Strike: Allegro's 640x480 window, gamescope scales it.
         if kind == "gogostrike":
             conf["Display"].update({"WIDTH": "640", "HEIGHT": "480"})
@@ -682,12 +758,15 @@ class LinuxLoader(Emulator):
             library_dirs.extend(str(d) for d in dirs)
         if kind == "igsown":
             # IGS packages: Rock Fever 4 ships runtime/; Panda Family's
-            # libIGS_API.so is in runtime/lib; EZ Touch's libraries are in
-            # lib/ and its own uClibc is in runtime/lib.
+            # libIGS_API.so is in runtime/lib. EZ Touch's own uClibc root
+            # must not replace the host C++ runtime; its stand-ins are in lib/.
             library_dirs.remove(str(game_dir / "lib"))
-            dirs = [game_dir / "lib", game_dir / "runtime" / "lib", game_dir / "libso", game_dir / "runtime", game_dir,
+            runtime_lib = game_dir / "runtime" / "lib"
+            if (runtime_lib / "ld-uClibc.so.0").exists():
+                runtime_lib = None
+            dirs = [game_dir / "lib", runtime_lib, game_dir / "libso", game_dir / "runtime", game_dir,
                     game_dir.parent / "lib", game_dir.parent / "data" / "so"]
-            library_dirs[:0] = [str(d) for d in dirs if d.is_dir()]
+            library_dirs[:0] = [str(d) for d in dirs if d is not None and d.is_dir()]
         if kind == "occpinball":
             # Its lib/ is the cabinet's /game/dynamic/lib, with its glibc.
             library_dirs.remove(str(game_dir / 'lib'))
