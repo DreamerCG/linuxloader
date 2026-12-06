@@ -16,10 +16,15 @@ from batocera_launch.command import Command
 from batocera_launch.devices.controller import generate_sdl_game_controller_config
 from batocera_launch.emulator import Emulator
 from batocera_launch.types import HotkeysContext
+from dcg_launch.gamescope_links import ensure_gamescope_links
+from dcg_launch.gamescope_options import gamescope_args
 
 _logger = logging.getLogger(__name__)
 LINUXLOADER_DIR: Final = Path("/userdata/system/dcg/emulators/linuxloader")
 LINUXLOADER_CONFIG: Final = CONFIGS / "linuxloader_teknoparrot"
+
+_GAMESCOPE_SWITCHES: Final = {"gamescope_hdr", "gamescope_hdr_itm_enabled"}
+_GAMESCOPE_BINARY: Final = Path("/userdata/system/dcg/gamescope/gamescope")
 
 _GUN_BUTTONS: Final = {
     "left": ("BUTTON_1", ecodes.BTN_LEFT),
@@ -517,6 +522,53 @@ class LinuxLoader(Emulator):
     def execution_path(self) -> Path:
         return LINUXLOADER_DIR
 
+    def _gamescope_command(
+        self,
+        command: list[str],
+        /,
+        *,
+        default_nested: tuple[str, str] | None = None,
+        fullscreen: bool = False,
+        default_scaler: bool = False,
+        default_filter: bool = False,
+    ) -> list[str]:
+        args = gamescope_args(
+            self.config,
+            {"width": self.resolution.width, "height": self.resolution.height},
+        )
+        backend = str(self.config.get("gamescope_backend") or "").lower()
+        if backend in ("sdl", "drm"):
+            args[:0] = ["--backend", backend]
+
+        if default_nested and not self.config.get("gamescope_nested_resolution"):
+            args.extend(["-w", default_nested[0], "-h", default_nested[1]])
+        if fullscreen and not self.config.get("gamescope_windows_mode"):
+            args.append("-f")
+        if default_scaler and not self.config.get("gamescope_scaler"):
+            args.extend(["-S", "fit"])
+        if default_filter and not self.config.get("gamescope_filter"):
+            args.extend(["-F", "linear"])
+
+        gamescope_binary = _GAMESCOPE_BINARY
+        if not gamescope_binary.is_file():
+            system_binary = shutil.which("gamescope")
+            if system_binary:
+                gamescope_binary = Path(system_binary)
+            else:
+                raise FileNotFoundError(
+                    f"Gamescope executable not found at {_GAMESCOPE_BINARY} or on PATH"
+                )
+        return [str(gamescope_binary), *args, "--", *command]
+
+    def _gamescope_options_set(self) -> bool:
+        return any(
+            str(self.config.get(key) or "") != ""
+            and not (key in _GAMESCOPE_SWITCHES and self.config.get(key) == "0")
+            and not (key == "gamescope_backend" and self.config.get(key) == "auto")
+            for key in self.config.keys()
+            if key.startswith("gamescope_")
+        )
+
     def _csneo(self, rom: Path, game_dir: Path, /) -> Command:
         """Run Counter Strike NEO directly with its cabinet runtime."""
         linux = game_dir / "csneo2" / "linux"
@@ -553,18 +605,13 @@ class LinuxLoader(Emulator):
             "./hlds_amd", "-game", "czero", "-console", "-norestart",
         ]
         if not self.config.get_bool("gamescope"):
-            command = [
-                "gamescope",
-                "-W", str(self.resolution.width),
-                "-H", str(self.resolution.height),
-                "-w", "1024",
-                "-h", "768",
-                "-f",
-                "-S", "fit",
-                "-F", "linear",
-                "--",
-                *command,
-            ]
+            command = self._gamescope_command(
+                command,
+                default_nested=("1024", "768"),
+                fullscreen=True,
+                default_scaler=True,
+                default_filter=True,
+            )
 
         saves = Path("/userdata/saves") / str(self.system) / rom.stem / "players"
         saves.mkdir(parents=True, exist_ok=True)
@@ -584,6 +631,7 @@ class LinuxLoader(Emulator):
         rom = self.rom
         game_dir = rom if rom.is_dir() else rom.parent
         kind = _game_kind(rom)
+        ensure_gamescope_links()
         if kind == "csneo" and (game_dir / "csneo2" / "linux" / "hlds_amd").is_file():
             return self._csneo(rom, game_dir)
         LINUXLOADER_CONFIG.mkdir(parents=True, exist_ok=True)
@@ -736,6 +784,7 @@ class LinuxLoader(Emulator):
                 },
             )
 
+
         command = [str(LINUXLOADER_DIR / "linuxloader"), "-g", str(game_dir), "-c", str(config_file)]
         if self.config.get_bool("linuxloader_test"):
             command.append("-t")
@@ -786,11 +835,20 @@ class LinuxLoader(Emulator):
         
         # Go Go Strike's 640x480 window scaled to the screen by gamescope
         # (unless the gamescope option already wraps the command).
-        if kind == 'gogostrike' and not self.config.get_bool('gamescope'):
-            command = [
-                'gamescope', '-W', str(self.resolution.width), '-H', str(self.resolution.height),
-                '-w', '640', '-h', '480', '-f', '-S', 'fit', '-F', 'linear', '--', *command,
-            ]
+        if kind == "gogostrike" and not self.config.get_bool("gamescope"):
+            command = self._gamescope_command(
+                command,
+                default_nested=("640", "480"),
+                fullscreen=True,
+                default_scaler=True,
+                default_filter=True,
+            )
+        elif (
+            self.config.get("gamescope") != "0"
+            and not self.config.get_bool("gamescope")
+            and self._gamescope_options_set()
+        ):
+            command = self._gamescope_command(command)
 
         return Command(
             args=command,
@@ -803,11 +861,3 @@ class LinuxLoader(Emulator):
                 "SDL_JOYSTICK_HIDAPI": "0",
             },
         )
-
-
-
-
-
-
-
-
