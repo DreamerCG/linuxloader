@@ -17,6 +17,8 @@ from configgen.controller import generate_sdl_game_controller_config
 from configgen.exceptions import BatoceraException
 from configgen.generators.Generator import Generator
 from configgen.utils import bezels as bezelsUtil
+from dcg_launch.gamescope_links import ensure_gamescope_links
+from dcg_launch.gamescope_options import gamescope_args
 
 if TYPE_CHECKING:
     from configgen.controller import Controller
@@ -216,6 +218,9 @@ _logger = logging.getLogger(__name__)
 
 LINUXLOADER_DIR: Final = Path('/userdata/system/dcg/emulators/linuxloader')
 LINUXLOADER_CONFIG: Final = CONFIGS / 'linuxloader_teknoparrot'
+
+_GAMESCOPE_SWITCHES: Final = {'gamescope_hdr', 'gamescope_hdr_itm_enabled'}
+_GAMESCOPE_BINARY: Final = Path('/userdata/system/dcg/gamescope/gamescope')
 
 # Batocera gun button -> linuxloader evdev input, first match wins. Trigger
 # fires; on a Sinden, button 1 (rear right) starts and button 2 (front right)
@@ -901,6 +906,52 @@ class LinuxloaderGenerator(Generator):
     def getInGameRatio(self, config, gameResolution, rom):
         return 16 / 9
 
+    def _gamescope_command(
+        self,
+        config,
+        command: list[str],
+        gameResolution,
+        /,
+        *,
+        default_nested: tuple[str, str] | None = None,
+        fullscreen: bool = False,
+        default_scaler: bool = False,
+        default_filter: bool = False,
+    ) -> list[str]:
+        args = gamescope_args(config, gameResolution)
+        backend = str(config.get('gamescope_backend') or '').lower()
+        if backend in ('sdl', 'drm'):
+            args[:0] = ['--backend', backend]
+
+        if default_nested and not config.get('gamescope_nested_resolution'):
+            args.extend(['-w', default_nested[0], '-h', default_nested[1]])
+        if fullscreen and not config.get('gamescope_windows_mode'):
+            args.append('-f')
+        if default_scaler and not config.get('gamescope_scaler'):
+            args.extend(['-S', 'fit'])
+        if default_filter and not config.get('gamescope_filter'):
+            args.extend(['-F', 'linear'])
+
+        gamescope_binary = _GAMESCOPE_BINARY
+        if not gamescope_binary.is_file():
+            system_binary = shutil.which('gamescope')
+            if system_binary:
+                gamescope_binary = Path(system_binary)
+            else:
+                raise FileNotFoundError(
+                    f'Gamescope executable not found at {_GAMESCOPE_BINARY} or on PATH'
+                )
+        return [str(gamescope_binary), *args, '--', *command]
+
+    def _gamescope_options_set(self, config) -> bool:
+        return any(
+            str(config.get(key) or '') != ''
+            and not (key in _GAMESCOPE_SWITCHES and config.get(key) == '0')
+            and not (key == 'gamescope_backend' and config.get(key) == 'auto')
+            for key in config.keys()
+            if key.startswith('gamescope_')
+        )
+
     def _temple_run(self, system, game_dir: Path, playersControllers, /) -> Command.Command:
         """Temple Run: linuxloader_freebsd runs tr from its directory."""
         os.chdir(game_dir)
@@ -966,10 +1017,15 @@ class LinuxloaderGenerator(Generator):
             './hlds_amd', '-game', 'czero', '-console', '-norestart',
         ]
         if not system.config.get_bool('gamescope'):
-            command = [
-                'gamescope', '-W', str(gameResolution['width']), '-H', str(gameResolution['height']),
-                '-w', '1024', '-h', '768', '-f', '-S', 'fit', '-F', 'linear', '--', *command,
-            ]
+            command = self._gamescope_command(
+                system.config,
+                command,
+                gameResolution,
+                default_nested=('1024', '768'),
+                fullscreen=True,
+                default_scaler=True,
+                default_filter=True,
+            )
         # The shim's store server keeps the players (member card, name,
         # saved settings and stats) here.
         saves = Path('/userdata/saves') / system.name / rom.stem / 'players'
@@ -990,6 +1046,7 @@ class LinuxloaderGenerator(Generator):
         game_dir = rom if rom.is_dir() else rom.parent
         # A .squashfs rom arrives as its overlay mount, named after the image.
         kind = _game_kind(rom)
+        ensure_gamescope_links()
         if kind == 'csneo' and (game_dir / 'csneo2' / 'linux' / 'hlds_amd').is_file():
             return self._csneo(system, rom, game_dir, gameResolution)
         mkdir_if_not_exists(LINUXLOADER_CONFIG)
@@ -1223,10 +1280,21 @@ class LinuxloaderGenerator(Generator):
         # Go Go Strike's 640x480 window scaled to the screen by gamescope
         # (unless the gamescope option already wraps the command).
         if kind == 'gogostrike' and not system.config.get_bool('gamescope'):
-            command = [
-                'gamescope', '-W', str(gameResolution['width']), '-H', str(gameResolution['height']),
-                '-w', '640', '-h', '480', '-f', '-S', 'fit', '-F', 'linear', '--', *command,
-            ]
+            command = self._gamescope_command(
+                system.config,
+                command,
+                gameResolution,
+                default_nested=('640', '480'),
+                fullscreen=True,
+                default_scaler=True,
+                default_filter=True,
+            )
+        elif (
+            system.config.get('gamescope') != '0'
+            and not system.config.get_bool('gamescope')
+            and self._gamescope_options_set(system.config)
+        ):
+            command = self._gamescope_command(system.config, command, gameResolution)
 
         os.chdir(LINUXLOADER_DIR)
         return Command.Command(
