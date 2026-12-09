@@ -202,6 +202,11 @@ _logger = logging.getLogger(__name__)
 # drawn for a portrait monitor, is turned upright unless the rotate option
 # is on (a monitor on its side). Both need SDL 1.2, which Batocera does not
 # carry: sdl12-compat's libSDL-1.2.so.0 beside linuxloader.
+# Sea Wolf: The Next Mission (Coastal Amusements) is a FreeBSD 6 game run the
+# same way (seawolf from its directory). Its "cio" I/O board reads the
+# keyboard and every pad (SDL): d-pad or left stick turn the periscope, A /
+# X / R1 / R2 fire (left), B / Y / L1 / L2 fire (right; also starts), Back
+# coin, R3 the menu, Esc quits. 60 frames a second (its clock counts them).
 # The Gaelco games (Tokyo Cop, Ring Riders, Gaelco Championship Tuning
 # Race) are driving games (left stick or wheel, R2 gas or throttle, L2
 # brake), b the view, y Tokyo Cop's siren, R1/L1 Tuning Race's gear up/down
@@ -627,6 +632,8 @@ def _game_kind(rom: Path, /) -> str:
         return 'skycurser'
     if 'templerun' in flat:
         return 'templerun'
+    if 'seawolf' in flat:
+        return 'seawolf'
     if 'tokyocop' in flat or 'ringriders' in flat or 'ringraiders' in flat or 'tuningrace' in flat:
         return 'gaelco'
     if 'teenage mutant ninja turtles' in name or 'tmnt' in name:
@@ -974,14 +981,33 @@ class LinuxloaderGenerator(Generator):
             },
         )
 
+    def _seawolf(self, system, game_dir: Path, playersControllers, /) -> Command.Command:
+        """Sea Wolf: The Next Mission: linuxloader_freebsd runs seawolf from
+        its directory (its settings in rw/, the board's NV in cio.nv)."""
+        os.chdir(game_dir)
+        return Command.Command(
+            array=[str(LINUXLOADER_DIR / 'linuxloader_freebsd'), './seawolf'],
+            env={
+                'LD_LIBRARY_PATH': ':'.join(
+                    [str(game_dir / 'lib'), '/lib32/pulseaudio', '/lib32', '/lib32/extralibs', str(LINUXLOADER_DIR)]
+                ),
+                'LIBGL_DRIVERS_PATH': '/lib32/dri:/usr/lib/dri',
+                'SPA_PLUGIN_DIR': '/lib32/spa-0.2:/usr/lib/spa-0.2',
+                'PIPEWIRE_MODULE_DIR': '/lib32/pipewire-0.3:/usr/lib/pipewire-0.3',
+                'SDL_GAMECONTROLLERCONFIG': generate_sdl_game_controller_config(playersControllers),
+                'SDL_JOYSTICK_HIDAPI': '0',
+            },
+        )
+
     def _csneo(self, system, rom: Path, game_dir: Path, gameResolution, /) -> Command.Command:
         """Counter Strike NEO (Namco N2): GoldSrc's hlds_amd started directly,
         without linuxloader (docs/csneo.md). The engine embeds the cabinet's
         NVIDIA GL driver; csneo/libcsneo_display.so binds its gl* to the
         system libGL and serves its adm* calls over GLX, beside the SDL-1.2
         wrapper (5-bit visuals), NVIDIA's Cg 3.1 runtime and a real GLU.
-        The dump's own loader (glibc 2.40, as its csneo2/linux/lib) runs it,
-        so the engine's RPATH glibc and the loader match. Its fixed 1024x768
+        The dump's own loader (glibc 2.44, as its csneo2/linux/lib) runs it,
+        so the engine's RPATH glibc and the loader match; that glibc must be
+        at least as new as the one /lib32 was built with (v44: 2.43). Its fixed 1024x768
         window is scaled to the screen by gamescope."""
         linux = game_dir / 'csneo2' / 'linux'
         lib = game_dir / 'csneo2' / 'lib'
@@ -1212,6 +1238,8 @@ class LinuxloaderGenerator(Generator):
         _fix_pt2_sound_daemon(game_dir)
         if kind == 'templerun' and (game_dir / 'tr').is_file():
             return self._temple_run(system, game_dir, playersControllers)
+        if kind == 'seawolf' and (game_dir / 'seawolf').is_file():
+            return self._seawolf(system, game_dir, playersControllers)
         command = [str(LINUXLOADER_DIR / 'linuxloader'), '-g', str(game_dir), '-c', str(config_file)]
         if system.config.get_bool('linuxloader_test'):
             command.append('-t')

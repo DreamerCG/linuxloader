@@ -8,3 +8,4 @@ GE-Proton11-10-x86_64.tar.gz filter=lfs diff=lfs merge=lfs -text
 GE-Proton11-12-x86_64.tar.gz filter=lfs diff=lfs merge=lfs -text
 GE-Proton11-14-x86_64.tar.gz filter=lfs diff=lfs merge=lfs -text
 GE-Proton11-15-x86_64.tar.gz filter=lfs diff=lfs merge=lfs -text
+GE-Proton11-17-x86_64.tar.gz filter=lfs diff=lfs merge=lfs -text
