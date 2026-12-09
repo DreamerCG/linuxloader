@@ -5,9 +5,11 @@
 - {game: action-deka, exe: deka.exe, size: 2375680, md5: 945046931f511da3039748a2449c2773}
 - {game: after-dark, exe: GamePlayer.exe, size: 4814336, md5: 714035288bf85593293648825fb2418e, marker: CommPort.dll, marker_size: 194048}
 - {game: after-dark-2-3, exe: GamePlayer.exe, size: 4814336, md5: 714035288bf85593293648825fb2418e, marker: 1.vmo, marker_size: 182869}
+- {game: afterlife-arcade, exe: Afterlife Arcade.exe, size: 648704, md5: 407f7e9b8a5c696fe8b64e23d66a65ae}
 - {game: akai-katana-shin, exe: Game.exe, size: 25059328, md5: 2c01c38ca47200ba50a5010f652f80d8}
 - {game: akuma-mortis-immortal, exe: data/game.exe, size: 978944, md5: 4143b362a0cced0f6633974c710d91f9}
 - {game: aliens-extermination, exe: aliens.exe, size: 89698304, md5: edca00df45460b19b68f1d274af87d6f}
+- {game: allied-tank-attack, exe: TankII-single.exe, size: 6817792, md5: c5e10b4ce7083a527dbf7a36dd598b95}
 - {game: aquapazza, exe: Game.exe, size: 4755456, md5: 6447aa591b61c6cbed66dc353089153e}
 - {game: arcana-heart-2, exe: game.exe, size: 2383872, md5: 485a0149d85ea4549b9d8982d9815548}
 - {game: arcana-heart-3-lmss, exe: game.exe, size: 73940992, md5: 46de28a80b8e0f73b89efbf6da16585e}
@@ -37,6 +39,7 @@
 - {game: blazing-angels, exe: Bin/MainR.exe, size: 3805184, md5: 2e1d54494813d6e0a7c2d5abd559ddef}
 - {game: block-king-ball-shooter, exe: game.exe, size: 3454976, md5: f6a075f6a4ea2c4879203d27e646b2be}
 - {game: border-break-scramble, exe: nrs.exe, size: 15812608, md5: ddf883eaa6bdf2e5cfad226c3145871f}
+- {game: border-break-x, exe: nrs.exe, size: 15562240, md5: b77a485e4088cfa5200d8f416e936029}
 - {game: bounty-hunter, exe: bh.exe, size: 267776, md5: bc2904f8655ce1294553f2a23eb4aaf1}
 - {game: bug-busters, exe: BBPC.exe, size: 380928, md5: 7d4195bdfbfa843cac8af85616abbc21}
 - {game: bullseye-crack-shot, exe: Bullseye Crack Shot.exe, size: 8192, md5: d75f0b09d3daff049982bcf708eda3bf}
@@ -236,6 +239,7 @@
 - {game: melty-blood-actress-again-current-code-ringwide, exe: MBAA.exe, size: 1365504, md5: c39909fe91af155e85063a11fb0e2494}
 - {game: men-in-black, exe: MIB.exe, size: 653824, md5: 5fe970827bef5df7c5ab2beb98356f2a}
 - {game: metal-gear-arcade, exe: game/launch.dll, size: 112272, md5: 80d5c0dbc31e8ae5e4652e7cee6ca156}
+- {game: michael-jackson-scramble-training, exe: mame.exe, size: 114656308, md5: 6329d6797789aef692ba652d2cb1b7d3}
 - {game: mighty-moto, exe: motobikeV1.0.9.exe, size: 5304832, md5: ebbd83e4361bfcba11716c4dc2dba050}
 - {game: milkchan, exe: milki.exe, size: 4824576, md5: dd1a3bc6c7b9278995354b07234b0aee}
 - {game: million-arthur-arcana-blood, exe: game.exe, size: 66666496, md5: e6aa0b33e18821c14bcf67afa32bfbf1}
@@ -244,6 +248,7 @@
 - {game: mobile-suit-gundam-extreme-vs-2-infinite-boost, exe: vsac29_Release.exe, size: 40498688, md5: 033949ccf6c23145c69239302b09a497}
 - {game: mobile-suit-gundam-extreme-vs-2-overboost, exe: vsac27_Release.exe, size: 36626432, md5: 6b3878e4f5e9f8656f95cdf5942b6a26}
 - {game: mobile-suit-gundam-extreme-vs-2-xboost, exe: vsac25_Release.exe, size: 34009600, md5: b15c9ec8b0af65ef04af40347cfb56fe}
+- {game: mocap-sports, exe: ims.exe, size: 2080788, md5: 8eb03ccaa884128f6c0e7fabfee1c8b6}
 - {game: monsterous, exe: PX.exe, size: 194664, md5: 68e5dfd24171a6a62d86465cbf87d4ec}
 - {game: music-gungun-2, exe: game.exe, size: 3257856, md5: 590677da06b758728a1dd607cbf032de}
 - {game: nascar-racing, exe: Shell/bin/AMPlayer.exe, size: 3796992, md5: ee7c7ec3495ad864247e897d82dd99d2}
@@ -332,6 +337,7 @@
 - {game: shikigami-no-shiro-3, exe: game.exe, size: 2723840, md5: feb60d16e3b66d21e39bf7767bafb79c}
 - {game: shining-force-cross, exe: project_f-ringedge-release.exe, size: 16115200, md5: c86e1b3908ba2fbd939a6d71eda1c503}
 - {game: shining-force-cross-elysion, exe: project_f-ringedge-release.exe, size: 28001792, md5: c69f13756dd972c6020cb0ae8ec9c4ed}
+- {game: shining-force-cross-exlesia, exe: project_f-ringedge-release.exe, size: 29244928, md5: 9fd32f38e8a4352959972a44c8e27c85}
 - {game: shining-force-cross-raid, exe: project_f-ringedge-release.exe, size: 21493248, md5: 929d8248a7498564fb08bad27ceb6032}
 - {game: shooty-skies, exe: ShootySkies_Arcade.exe, size: 20671488, md5: 1d7220cf842ec065e720ca1146e29394}
 - {game: showdown, exe: Showdown/Showdown.exe, size: 14635520, md5: abd1805f827e92b44e0725836d511a78}
@@ -367,6 +373,7 @@
 - {game: super-street-fighter-iv-ae, exe: game.exe, size: 5206016, md5: 67249c3f3f71e5af261ee61fd7fb9327}
 - {game: super-street-fighter-iv-ae-2012, exe: launcher.exe, size: 5336576, md5: eb013b8c0195177fa8f42ac81d90051f}
 - {game: super-street-fighter-iv-ae-cabinet, exe: launcher.exe, size: 5327360, md5: 73a1e660e0395791814e62f6e16b116a}
+- {game: superspeed, exe: Bin/Release/SuperSpeed.exe, size: 2267136, md5: ff8cfa7a89f754178459c2f26a631714}
 - {game: synchronica, exe: app/sync_release.exe, size: 12289536, md5: b9285ee2b997a0f07137e2e900b55e8b}
 - {game: taiko-no-tatsujin-nijiro-version, exe: Executable/Release/Taiko.exe, size: 12726784, md5: 65356ed9fbbb7dcd8fef44bb51df55f6}
 - {game: taisen-hot-gimmick-5, exe: game.exe, size: 1712128, md5: ec10dc4aaaa178155781932977c1059a}
@@ -433,3 +440,4 @@
 - {game: yatagarasu, exe: game.exe, size: 4536832, md5: b6d987c92e38b2054c9d3d97995f60ee}
 - {game: yugioh-duel-terminal-6, exe: contents/exe/game.exe, size: 9220096, md5: d9d9e18a5fdf61c648ad5779f3021727}
 - {game: zombie-crisis, exe: zombie/Binaries/Win64/ZombieCrisis.exe, size: 138351616, md5: bf716185268e4096466d9dd95dff94c3}
+- {game: zombie-land, exe: CrazyZombie.exe, size: 16180736, md5: c3acc9ac36c4981840174acd9af0ed64}

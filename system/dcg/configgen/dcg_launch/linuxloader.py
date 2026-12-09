@@ -264,6 +264,8 @@ def _game_kind(rom: Path, /) -> str:
         return "skycurser"
     if "templerun" in flat:
         return "templerun"
+    if "seawolf" in flat:
+        return "seawolf"
     if "tokyocop" in flat or "ringriders" in flat or "ringraiders" in flat or "tuningrace" in flat:
         return "gaelco"
     if "teenage mutant ninja turtles" in name or "tmnt" in name:
@@ -627,6 +629,24 @@ class LinuxLoader(Emulator):
             },
         )
 
+    def _seawolf(self, game_dir: Path, controllers, /) -> Command:
+        """Run Sea Wolf: The Next Mission from its cabinet directory."""
+        os.chdir(game_dir)
+        return Command(
+            args=[str(LINUXLOADER_DIR / "linuxloader_freebsd"), "./seawolf"],
+            env={
+                "LD_LIBRARY_PATH": ":".join([
+                    str(game_dir / "lib"), "/lib32/pulseaudio", "/lib32",
+                    "/lib32/extralibs", str(LINUXLOADER_DIR),
+                ]),
+                "LIBGL_DRIVERS_PATH": "/lib32/dri:/usr/lib/dri",
+                "SPA_PLUGIN_DIR": "/lib32/spa-0.2:/usr/lib/spa-0.2",
+                "PIPEWIRE_MODULE_DIR": "/lib32/pipewire-0.3:/usr/lib/pipewire-0.3",
+                "SDL_GAMECONTROLLERCONFIG": generate_sdl_game_controller_config(controllers),
+                "SDL_JOYSTICK_HIDAPI": "0",
+            },
+        )
+
     async def configure(self) -> Command:
         rom = self.rom
         game_dir = rom if rom.is_dir() else rom.parent
@@ -784,6 +804,8 @@ class LinuxLoader(Emulator):
                 },
             )
 
+        if kind == "seawolf" and (game_dir / "seawolf").is_file():
+            return self._seawolf(game_dir, controllers)
 
         command = [str(LINUXLOADER_DIR / "linuxloader"), "-g", str(game_dir), "-c", str(config_file)]
         if self.config.get_bool("linuxloader_test"):
