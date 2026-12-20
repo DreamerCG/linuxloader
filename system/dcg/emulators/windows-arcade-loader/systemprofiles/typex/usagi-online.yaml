@@ -8,7 +8,8 @@ name: Usagi - Yasei no Toupai Online
 # the local message relay (bin/lmrd.exe) and lobby (bin/llb.exe) daemons, which the game connects
 # to on TCP 52001 at boot: its network check screen never ends without them. mjc.exe is started
 # directly, the daemons by the payload, as game.exe does (WAL_TYPEX_SERVERS). The lobby reads the
-# cabinet settings on D: (master or slave): D: is a Wine drive, for them too.
+# cabinet settings on D: (master or slave): the daemons run with the payload as helpers, D:
+# redirected for them too (a Wine drive under Wine; on Windows only the payload has it).
 drives:
   d: WindowsLoader
 

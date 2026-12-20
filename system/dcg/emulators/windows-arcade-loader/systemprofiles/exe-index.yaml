@@ -38,6 +38,7 @@
 - {game: blazblue-cross-tag-battle, exe: Game.exe, size: 6739968, md5: 2fce9b3974536208e754405b57c22a2c}
 - {game: blazing-angels, exe: Bin/MainR.exe, size: 3805184, md5: 2e1d54494813d6e0a7c2d5abd559ddef}
 - {game: block-king-ball-shooter, exe: game.exe, size: 3454976, md5: f6a075f6a4ea2c4879203d27e646b2be}
+- {game: border-break-air-burst, exe: nrs.exe, size: 9683456, md5: 987aab9261e3c64d51d1dc083baed1bd}
 - {game: border-break-scramble, exe: nrs.exe, size: 15812608, md5: ddf883eaa6bdf2e5cfad226c3145871f}
 - {game: border-break-x, exe: nrs.exe, size: 15562240, md5: b77a485e4088cfa5200d8f416e936029}
 - {game: bounty-hunter, exe: bh.exe, size: 267776, md5: bc2904f8655ce1294553f2a23eb4aaf1}
@@ -106,6 +107,7 @@
 - {game: drakon-realm-keepers, exe: Game.exe, size: 650752, md5: 566a80087807f8081b652076a8a47362, marker: baselib.dll, marker_size: 405016}
 - {game: dream-hunting, exe: DreamGun.exe, size: 389120, md5: e7ba08cfcb683f15fba73c302a0468b4}
 - {game: dream-raiders, exe: prg/Game.exe, size: 4658688, md5: 4264540b2a24f3359a3deb5f1e95e392}
+- {game: drone-racing-genesis, exe: DroneRacing/DroneRacing.exe, size: 650752, md5: 9b90d2efc6d2043f304fc3358178e5e2}
 - {game: duo-drive, exe: SysStart/Game/Straight Racing_Ver1.1/DuoDrive.player.exe, size: 315392, md5: 1ef2ac5e65078e34ea06c5f5549cef1d}
 - {game: eiketsu-taisen, exe: App/exe/ekt.exe, size: 1003520, md5: affae9b45aed6abd4c000713d60fa7ca}
 - {game: elevator-action, exe: game.exe, size: 372736, md5: ba5b238507a507d7397727f2027e0d2b}
@@ -232,6 +234,7 @@
 - {game: mario-and-sonic-at-tokyo-2020-olympic-games, exe: package/app.exe, size: 9977856, md5: 31bdd392c1048d999afe06718279ec79}
 - {game: mario-kart-arcade-gp-dx, exe: MK_AGP3_FINAL.exe, size: 7432704, md5: d37248b8711df6a92e04acef8f59a874}
 - {game: mars-sortie, exe: Shooter.exe, size: 21298176, md5: f3096d4d06894e1ade08ee6d36c51413}
+- {game: master-sniper, exe: MasterSniper.exe, size: 640000, md5: 85f22e5e3d9104b7358475f2aef14f1e}
 - {game: mech-dinosaur, exe: MechDinosaur.exe, size: 102400, md5: 88efabbfb02005ab171fda835877f333}
 - {game: mech-tornado, exe: mecha.exe, size: 81408, md5: 2f88ef95783d5f65ae777706fa42eed5}
 - {game: medal-no-gunman, exe: exe/gunman_dxF.exe, size: 6823424, md5: ffd6e3c06a2bf4a0abbe0961589432cc}
@@ -250,6 +253,7 @@
 - {game: mobile-suit-gundam-extreme-vs-2-xboost, exe: vsac25_Release.exe, size: 34009600, md5: b15c9ec8b0af65ef04af40347cfb56fe}
 - {game: mocap-sports, exe: ims.exe, size: 2080788, md5: 8eb03ccaa884128f6c0e7fabfee1c8b6}
 - {game: monsterous, exe: PX.exe, size: 194664, md5: 68e5dfd24171a6a62d86465cbf87d4ec}
+- {game: mushiking-battle-gacchu-guts, exe: mk4expRingR.exe, size: 3212800, md5: 51d839fa60680b6191168f6ef6be43f8}
 - {game: music-gungun-2, exe: game.exe, size: 3257856, md5: 590677da06b758728a1dd607cbf032de}
 - {game: nascar-racing, exe: Shell/bin/AMPlayer.exe, size: 3796992, md5: ee7c7ec3495ad864247e897d82dd99d2}
 - {game: nascar-team-racing, exe: Shell/bin/AMPlayer.exe, size: 4583424, md5: 7392c6d9089b9b004e1c002a286679ff, marker: Game/Mss32.dll, marker_size: 373888}
@@ -295,6 +299,7 @@
 - {game: powerboat-gt, exe: AquadelicGT/Run-ENG-V1.7.exe, size: 2357248, md5: 763563859ff2cbcc83883e0a01cbb8f2}
 - {game: project-diva-arcade, exe: diva.exe, size: 9746432, md5: ff8c8dcc0c0550061e6414d1cd730da8}
 - {game: project-diva-arcade-future-tone, exe: App/diva.exe, size: 14068736, md5: 36f7ced65c0b320c9dd2e9877af5b912}
+- {game: ps-attack, exe: mame.exe, size: 58626048, md5: 7abf1a126212397b85b570368121dadc}
 - {game: psychic-force-2012, exe: game.exe, size: 91136, md5: 43f520f59aa0159e78a086800756f244}
 - {game: pull-the-trigger, exe: PTW-BootTest.exe, size: 839680, md5: 6227768166d19c3c5a88fbccb89afd5b}
 - {game: puyo-puyo-e-sports, exe: puyoe.exe, size: 4707328, md5: 3298f994ed6ff96ea7bf699677267d69}
@@ -338,6 +343,7 @@
 - {game: shining-force-cross, exe: project_f-ringedge-release.exe, size: 16115200, md5: c86e1b3908ba2fbd939a6d71eda1c503}
 - {game: shining-force-cross-elysion, exe: project_f-ringedge-release.exe, size: 28001792, md5: c69f13756dd972c6020cb0ae8ec9c4ed}
 - {game: shining-force-cross-exlesia, exe: project_f-ringedge-release.exe, size: 29244928, md5: 9fd32f38e8a4352959972a44c8e27c85}
+- {game: shining-force-cross-exlesia-zenith, exe: project_f-ringedge-release.exe, size: 31271424, md5: b39f301261524a95566281437e4b755a}
 - {game: shining-force-cross-raid, exe: project_f-ringedge-release.exe, size: 21493248, md5: 929d8248a7498564fb08bad27ceb6032}
 - {game: shooty-skies, exe: ShootySkies_Arcade.exe, size: 20671488, md5: 1d7220cf842ec065e720ca1146e29394}
 - {game: showdown, exe: Showdown/Showdown.exe, size: 14635520, md5: abd1805f827e92b44e0725836d511a78}

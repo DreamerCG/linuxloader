@@ -243,7 +243,7 @@ def _game_kind(rom: Path, /) -> str:
     if any(k in flat for k in (
         "percussionmaster", "rockfever", "muzibox", "fishhunter",
         "oceanparty", "demonhunter", "heroofrobots", "wedancing", "pandafamily", "eztouch",
-        "vibraphone",
+        "iqparadise", "iqnet", "vibraphone",
     )) or flat.startswith("scratch"):
         return "igsown"
     if re.search(r'speeddriver[234]', re.sub(r'[^a-z0-9]', '', name)):
@@ -282,6 +282,9 @@ def _game_kind(rom: Path, /) -> str:
         return "centipede"
     if "minecraft" in name:
         return "minecraft"
+    # Nitro Trucks reads the keyboard and first pad or wheel itself.
+    if "nitrotrucks" in flat:
+        return "nitrotrucks"
     if "cruis" in name or "superbikes" in flat:
         return "driving"
     if "motogp" in flat:
@@ -293,8 +296,9 @@ def _game_kind(rom: Path, /) -> str:
         return "gundam"
     if re.search(r"(maximumtune|wmmt|wmn)[45]", re.sub(r"[^a-z0-9]", "", name)):
         return "wmmt4"
+    # Wangan Midnight Maximum Tune 3 uses the same panel as 4.
     if "wangan" in name or "maximum tune" in name:
-        return "driving"
+        return "wmmt4"
     if "nirin" in name:
         return "bike"
     if "deadheatriders" in flat or "dhriders" in flat:
@@ -575,7 +579,7 @@ class LinuxLoader(Emulator):
         """Run Counter Strike NEO directly with its cabinet runtime."""
         linux = game_dir / "csneo2" / "linux"
         lib = game_dir / "csneo2" / "lib"
-        runtime = LINUXLOADER_DIR / "csneo"
+        runtime = game_dir / "csneo2" / "shim"
 
         axis = Path("/tmp/csneo-axis")
         (axis / "etc").mkdir(parents=True, exist_ok=True)
@@ -591,7 +595,7 @@ class LinuxLoader(Emulator):
 
         preload = [
             runtime / "libcsneo_display.so",
-            runtime / "libSDL-1.2.so.0",
+            lib / "libSDL-1.2.so.0",
             runtime / "libCg.so",
             runtime / "libCgGL.so",
             Path("/lib32/libGLU.so.1"),
@@ -606,14 +610,6 @@ class LinuxLoader(Emulator):
             "--library-path", ":".join(["/lib32", "/lib32/pulseaudio", str(lib), str(linux)]),
             "./hlds_amd", "-game", "czero", "-console", "-norestart",
         ]
-        if not self.config.get_bool("gamescope"):
-            command = self._gamescope_command(
-                command,
-                default_nested=("1024", "768"),
-                fullscreen=True,
-                default_scaler=True,
-                default_filter=True,
-            )
 
         saves = Path("/userdata/saves") / str(self.system) / rom.stem / "players"
         saves.mkdir(parents=True, exist_ok=True)
@@ -664,8 +660,14 @@ class LinuxLoader(Emulator):
                 "FULLSCREEN": "1" if "nerf" in rom.name.lower()
                 or "bigbuckhunterpro" in re.sub(r"[^a-z]", "", rom.name.lower()) else "0",
                 "BORDER_ENABLED": "false",
-                "ROTATE_VERTICAL": "1" if self.config.get_bool("linuxloader_rotate") else "0",
-                "BEZEL_ENABLED": "0" if self.config.get("linuxloader_bezel") == "0" else "-1",
+                "ROTATE_VERTICAL": "1" if (
+                    self.config.get_bool("linuxloader_rotate")
+                    or self.resolution.height > self.resolution.width
+                ) else "0",
+                "BEZEL_ENABLED": "0" if (
+                    self.config.get("linuxloader_bezel") == "0"
+                    or self.resolution.height > self.resolution.width
+                ) else "-1",
                 "KEEP_ASPECT_RATIO": "0" if self.config.get("keep_aspect_ratio") == "off" else "1",
             },
             "Input": {"INPUT_MODE": "2"},
@@ -673,12 +675,15 @@ class LinuxLoader(Emulator):
             "EVDEV": {},
         }
         evdev = conf["EVDEV"]
+        cabinet = str(self.config.get("linuxloader_cabinet") or "0")
+        if kind == "nitrotrucks" and cabinet in {str(i) for i in range(1, 9)}:
+            conf["Network"] = {"CABINET_NUMBER": cabinet}
         if kind == "bowl":
             conf["Display"].update({"WIDTH": "640", "HEIGHT": "480", "FULLSCREEN": "1"})
-        # EZ Touch and Percussion Master Kids use a 640x480 picture.
-        if any(k in re.sub(r"[^a-z]", "", rom.name.lower()) for k in ("eztouch", "percussionmasterkids")):
+        # These Geode games need SDL full-screen scaling.
+        if any(k in re.sub(r"[^a-z]", "", rom.name.lower()) for k in ("eztouch", "iqparadise", "iqnet", "percussionmasterkids")):
             conf["Display"]["FULLSCREEN"] = "1"
-        # Go Go Strike: Allegro's 640x480 window, gamescope scales it.
+        # Go Go Strike: liballeg scales its 640x480 screen to full screen.
         if kind == "gogostrike":
             conf["Display"].update({"WIDTH": "640", "HEIGHT": "480"})
         # Orange County Choppers Pinball: its portrait picture turned upright
@@ -776,6 +781,8 @@ class LinuxLoader(Emulator):
         elif any((game_dir / "game" / "exe" / exe).is_file() for exe in ("pm3", "child_linux")):
             game_dir = game_dir / "game" / "exe"
         # Speed Rider 2: game/bin_linux beside ../data.
+        elif (game_dir / "bin_linux" / "SR").is_file():
+            game_dir = game_dir / "bin_linux"
         elif (game_dir / "game" / "bin_linux" / "speedrider2").is_file():
             game_dir = game_dir / "game" / "bin_linux"
         # Gaelco: Ring Riders' and Tuning Race's salidas on the cabinet's disk.
@@ -797,8 +804,14 @@ class LinuxLoader(Emulator):
                     "LIBGL_DRIVERS_PATH": "/lib32/dri:/usr/lib/dri",
                     "SPA_PLUGIN_DIR": "/lib32/spa-0.2:/usr/lib/spa-0.2",
                     "PIPEWIRE_MODULE_DIR": "/lib32/pipewire-0.3:/usr/lib/pipewire-0.3",
-                    "FBSD_ROTATE": "" if self.config.get_bool("linuxloader_rotate") else "ccw",
-                    "FBSD_BEZEL": "0" if self.config.get("linuxloader_bezel") == "0" else "bezel.png",
+                    "FBSD_ROTATE": "" if (
+                        self.config.get_bool("linuxloader_rotate")
+                        or self.resolution.height > self.resolution.width
+                    ) else "ccw",
+                    "FBSD_BEZEL": "0" if (
+                        self.config.get("linuxloader_bezel") == "0"
+                        or self.resolution.height > self.resolution.width
+                    ) else "bezel.png",
                     "SDL_GAMECONTROLLERCONFIG": generate_sdl_game_controller_config(controllers),
                     "SDL_JOYSTICK_HIDAPI": "0",
                 },
@@ -820,6 +833,9 @@ class LinuxLoader(Emulator):
             # the SCardCancelTransaction/SCardSetTimeout libcasmcard links.
             library_dirs.remove(str(game_dir / 'lib'))
             library_dirs.insert(0, str(game_dir / 'lib'))
+            # Speed Rider's disk dump keeps legacy libraries in ../lib.
+            if game_dir.name == 'bin_linux' and (game_dir / 'SR').is_file():
+                library_dirs.insert(0, str(game_dir.parent / 'lib'))
             # Their libraries beside the ELF (Ogre, Scaleform, Cg...), in
             # libso/ and lib_extra/, their flattened links first.
             dirs = [game_dir] + [game_dir / d for d in ('libso', 'lib_extra') if (game_dir / d).is_dir()]
@@ -841,12 +857,9 @@ class LinuxLoader(Emulator):
         if kind == "occpinball":
             # Its lib/ is the cabinet's /game/dynamic/lib, with its glibc.
             library_dirs.remove(str(game_dir / 'lib'))
-        if kind == "ghostbusters":
-            library_dirs.append(str(LINUXLOADER_DIR / "ghostbusters"))
         if kind == "wmmt4":
             library_dirs.remove(str(game_dir / "lib"))
             library_dirs.insert(0, str(game_dir / "lib"))
-            library_dirs.append(str(LINUXLOADER_DIR / "wmmt4"))
         if (game_dir / "n_gun_station_rel_opt_es1").is_file():
             library_dirs.remove(str(game_dir / "lib"))
             library_dirs.insert(0, str(game_dir / "lib"))

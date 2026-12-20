@@ -1,24 +1,20 @@
-# Afterlife Arcade (Team 5, Unity 2018.2 / Mono, 64-bit, Afterlife Arcade.exe) with its
-# community coin-op mod (CoinOp.dll: title with INSERT COIN / FREE PLAY, credits, no PC menus,
-# operator menu on F2) - template, override values in userprofiles/arcadepc/afterlife-arcade.yaml.
-# A zombie survival FPS, 1 or 2 players (split screen). The mod reads XInput pads: the payload
-# (xinput1_3.dll) gives players 1 and 2 full pads (both sticks, triggers, buttons), the mouse
-# turns the view, the real keyboard and mouse are filtered; it clicks through Unity's
-# Configuration dialog and keeps CoinOp.ini as a file of the run directory
-# (WAL_ARCADEPC_BOARD=afterlife, docs §6.3i).
+# Afterlife Arcade (Team 5, Unity 2018.2 / Mono, 64-bit, Afterlife Arcade.exe), the PC game as
+# released - template, override values in userprofiles/arcadepc/afterlife-arcade.yaml.
+# A zombie survival FPS, 1 or 2 players (split screen). The game reads XInput pads
+# (XInputDotNetPure): the payload (xinput1_3.dll) gives players 1 and 2 full pads (both sticks,
+# triggers, buttons), the mouse turns the view, the real keyboard and mouse are filtered. It
+# makes the title coin-op through Mono (INSERT COIN / PRESS START, credits; player 1.s start a
+# 1 player game, player 2.s a split screen one, the PC menu and the pause menu never open) and
+# clicks through Unity.s Configuration dialog (WAL_ARCADEPC_BOARD=afterlife, docs §6.3i).
 system: arcadepc
 name: Afterlife Arcade
-
-# the files the mod writes beside the executable (its settings and counters, a scene dump): the
-# run directory's own, not links into the dump
-hide: [CoinOp.ini, CoinOp_scene.txt]
 
 # Unity's log on the launcher's output
 args: [-logFile, Player.log]
 
 # Unity reads pads through Windows.Gaming.Input, else XInput (xinput1_4.dll first): both
-# disabled, it loads the payload (xinput1_3.dll) at start; the mod's XInputInterface.dll loads
-# it too.
+# disabled, it loads the payload (xinput1_3.dll) at start; the game.s XInputInterface.dll
+# (XInputDotNetPure) loads it too.
 dll_overrides:
   windows.gaming.input: ""
   xinput1_4: ""
@@ -36,8 +32,8 @@ options:
         label: Free play
         kind: bool
         description: >-
-          Games start without coins (the mod's FREE PLAY). Off: a coin is a credit, 1 player
-          takes 1, 2 players 2 (the operator menu, test button, sets the prices).
+          Games start without coins. Off: a coin is a credit, a 1 player game (player 1.s
+          start) takes 1, a 2 players split screen game (player 2.s start) 2.
   - title: Controls
     options:
       - key: WAL_AFTERLIFE_MOUSE_SPEED
@@ -49,7 +45,7 @@ options:
           Mouse pixels a second that turn the view at full speed: lower turns faster.
 
 input:
-  # the left stick moves (analog), the d-pad moves too (the mod's D-PAD MOVES)
+  # the left stick moves (analog), the d-pad too (the payload: the left stick at full tilt)
   stick_as_dpad: false
   # the mouse turns the view: its position a wrapping counter on the pedal axes (unused here),
   # its speed the right stick's deflection; left button shoots, right aims, middle changes weapon
@@ -65,8 +61,8 @@ input:
     BTN_MIDDLE: b2
 
 # Pad: the PC game's own layout (panel = the reference pad layout: X Y R1 L1 / A B R2 L2), the
-# stick clicks it uses on the free shoulders (R1 knife, L1 run). coin = BACK (a credit), test =
-# F2 (operator menu: d-pad, A ok, B back).
+# stick clicks it uses on the free shoulders (R1 knife, L1 run). coin = a credit, start = a
+# game at the title (player 2: 2 players), never the pause menu.
 controls:
   lx: Move (x)
   ly: Move (y)
@@ -87,4 +83,3 @@ controls:
   start: Start (player 2 at the title = 2 players)
   coin: Coin
   service: Coin
-  test: Operator menu

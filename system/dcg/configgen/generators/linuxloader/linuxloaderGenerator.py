@@ -612,7 +612,7 @@ def _game_kind(rom: Path, /) -> str:
     # IGS's drum, guitar, piano and fish games: linuxloader's own input.
     if any(k in flat for k in ('percussionmaster', 'rockfever', 'muzibox', 'fishhunter',
                                'oceanparty', 'demonhunter', 'heroofrobots', 'wedancing', 'pandafamily', 'eztouch',
-                               'vibraphone')) or flat.startswith('scratch'):
+                               'iqparadise', 'iqnet', 'vibraphone')) or flat.startswith('scratch'):
         return 'igsown'
     if re.search(r'speeddriver[234]', re.sub(r'[^a-z0-9]', '', name)):
         return 'speeddriver234'
@@ -652,6 +652,11 @@ def _game_kind(rom: Path, /) -> str:
     # layout, four players) and the pads (one station each) itself.
     if 'minecraft' in name:
         return 'minecraft'
+    # Nitro Trucks (g7): linuxloader reads the keyboard and the first pad or
+    # wheel itself (left stick or wheel steers, R2 gas, L2 brake, A / X / R1
+    # START, which rams in a race) and gives a wheel its force feedback.
+    if 'nitrotrucks' in flat:
+        return 'nitrotrucks'
     if 'cruis' in name:
         return 'driving'
     # Superbikes 3: a handlebar, a throttle and a brake, as the driving games.
@@ -670,9 +675,10 @@ def _game_kind(rom: Path, /) -> str:
     # and gears.
     if re.search(r'(maximumtune|wmmt|wmn)[45]', re.sub(r'[^a-z0-9]', '', name)):
         return 'wmmt4'
-    # Wangan Midnight Maximum Tune 3 (Namco N2): wheel, pedals, view button.
+    # Wangan Midnight Maximum Tune 3 (Namco N2): the same switches, gears
+    # and buttons as 4 (linuxloader runs the same panel for it).
     if 'wangan' in name or 'maximum tune' in name:
-        return 'driving'
+        return 'wmmt4'
     if 'nirin' in name:
         return 'bike'
     if 'deadheatriders' in flat or 'dhriders' in flat:
@@ -913,6 +919,21 @@ class LinuxloaderGenerator(Generator):
     def getInGameRatio(self, config, gameResolution, rom):
         return 16 / 9
 
+    @staticmethod
+    def _as_drawn(system, gameResolution, /) -> bool:
+        """The vertical games as drawn, for a monitor on its side: by the
+        rotate option, or on a vertical screen (taller than wide), which
+        they fill."""
+        return (system.config.get_bool('linuxloader_rotate')
+                or int(gameResolution['height']) > int(gameResolution['width']))
+
+    @staticmethod
+    def _bezel_off(system, gameResolution, /) -> bool:
+        """No bezel when turned off, or on a vertical screen (taller than
+        wide: the vertical games fill it, nothing around them)."""
+        return (system.config.get('linuxloader_bezel') == '0'
+                or int(gameResolution['height']) > int(gameResolution['width']))
+
     def _gamescope_command(
         self,
         config,
@@ -959,7 +980,7 @@ class LinuxloaderGenerator(Generator):
             if key.startswith('gamescope_')
         )
 
-    def _temple_run(self, system, game_dir: Path, playersControllers, /) -> Command.Command:
+    def _temple_run(self, system, game_dir: Path, playersControllers, gameResolution, /) -> Command.Command:
         """Temple Run: linuxloader_freebsd runs tr from its directory."""
         os.chdir(game_dir)
         return Command.Command(
@@ -973,9 +994,10 @@ class LinuxloaderGenerator(Generator):
                 'SPA_PLUGIN_DIR': '/lib32/spa-0.2:/usr/lib/spa-0.2',
                 'PIPEWIRE_MODULE_DIR': '/lib32/pipewire-0.3:/usr/lib/pipewire-0.3',
                 # Upright on a landscape screen; as drawn on a monitor on its side.
-                'FBSD_ROTATE': '' if system.config.get_bool('linuxloader_rotate') else 'ccw',
-                # Its bezel.png around the turned picture, unless turned off.
-                'FBSD_BEZEL': '0' if system.config.get('linuxloader_bezel') == '0' else 'bezel.png',
+                'FBSD_ROTATE': '' if self._as_drawn(system, gameResolution) else 'ccw',
+                # Its bezel.png around the turned picture, unless turned off
+                # or on a vertical screen.
+                'FBSD_BEZEL': '0' if self._bezel_off(system, gameResolution) else 'bezel.png',
                 'SDL_GAMECONTROLLERCONFIG': generate_sdl_game_controller_config(playersControllers),
                 'SDL_JOYSTICK_HIDAPI': '0',
             },
@@ -1002,16 +1024,18 @@ class LinuxloaderGenerator(Generator):
     def _csneo(self, system, rom: Path, game_dir: Path, gameResolution, /) -> Command.Command:
         """Counter Strike NEO (Namco N2): GoldSrc's hlds_amd started directly,
         without linuxloader (docs/csneo.md). The engine embeds the cabinet's
-        NVIDIA GL driver; csneo/libcsneo_display.so binds its gl* to the
+        NVIDIA GL driver; csneo2/shim/libcsneo_display.so binds its gl* to the
         system libGL and serves its adm* calls over GLX, beside the SDL-1.2
         wrapper (5-bit visuals), NVIDIA's Cg 3.1 runtime and a real GLU.
         The dump's own loader (glibc 2.44, as its csneo2/linux/lib) runs it,
         so the engine's RPATH glibc and the loader match; that glibc must be
         at least as new as the one /lib32 was built with (v44: 2.43). Its fixed 1024x768
-        window is scaled to the screen by gamescope."""
+        mode is opened full screen by the shim and scaled to the screen by
+        sdl12-compat (no gamescope, which the Wayland build cannot run)."""
         linux = game_dir / 'csneo2' / 'linux'
         lib = game_dir / 'csneo2' / 'lib'
-        runtime = LINUXLOADER_DIR / 'csneo'
+        # The shim and Cg 3.1, in the image (csneo2/shim/).
+        runtime = game_dir / 'csneo2' / 'shim'
         # Axis C++ (the cabinet DB client) reads $AXISCPP_DEPLOY/etc/axiscpp.conf;
         # the dump's own names /app/mnt/contents2 paths, and without a parser
         # and transport its DB thread calls a NULL factory.
@@ -1027,7 +1051,7 @@ class LinuxloaderGenerator(Generator):
         )
         # The shim first: it and the wrapper both define SDL_PollEvent and
         # SDL_SetEventFilter, and the shim's (coins, test, key codes) must win.
-        preload = [runtime / 'libcsneo_display.so', runtime / 'libSDL-1.2.so.0', runtime / 'libCg.so',
+        preload = [runtime / 'libcsneo_display.so', lib / 'libSDL-1.2.so.0', runtime / 'libCg.so',
                    runtime / 'libCgGL.so', Path('/lib32/libGLU.so.1')]
         # Sound: the engine embeds Loki's OpenAL (OSS /dev/dsp, which the
         # shim hides: ALSA's OSS emulation crashes it); its al*/alc* calls go
@@ -1084,9 +1108,10 @@ class LinuxloaderGenerator(Generator):
                 'HEIGHT': str(gameResolution['height']),
                 'FULLSCREEN': '0',
                 'BORDER_ENABLED': 'false',
-                'ROTATE_VERTICAL': '1' if system.config.get_bool('linuxloader_rotate') else '0',
-                # The game directory's bezel.png, when there is one.
-                'BEZEL_ENABLED': '0' if system.config.get('linuxloader_bezel') == '0' else '-1',
+                'ROTATE_VERTICAL': '1' if self._as_drawn(system, gameResolution) else '0',
+                # The game directory's bezel.png, when there is one (none on
+                # a vertical screen).
+                'BEZEL_ENABLED': '0' if self._bezel_off(system, gameResolution) else '-1',
                 # Off: the games made for a 4:3 monitor (Big Buck World)
                 # stretched to the screen instead of black bars.
                 'KEEP_ASPECT_RATIO': '0' if system.config.get('keep_aspect_ratio') == 'off' else '1',
@@ -1096,15 +1121,21 @@ class LinuxloaderGenerator(Generator):
             'EVDEV': {},
         }
         evdev = conf['EVDEV']
+        # Nitro Trucks: the linked cabinet's number (each machine on the LAN
+        # its own one, 1..8); left out, the game's saved one.
+        cabinet = str(system.config.get('linuxloader_cabinet') or '0')
+        if kind == 'nitrotrucks' and cabinet in [str(i) for i in range(1, 9)]:
+            conf['Network'] = {'CABINET_NUMBER': cabinet}
         # Rockin' Bowl-O-Rama: its own 640x480, scaled to the screen.
         if kind == 'bowl':
             conf['Display'].update({'WIDTH': '640', 'HEIGHT': '480', 'FULLSCREEN': '1'})
-        # EZ Touch and Percussion Master Kids: their Geode's 640x480
-        # picture, SDL 1.2's full screen scaling it (a window would stay
-        # 640x480).
-        if any(k in re.sub(r'[^a-z]', '', rom.name.lower()) for k in ('eztouch', 'percussionmasterkids')):
+        # EZ Touch, IQ Paradise Part 4 and 2008, IQnet, Percussion Master
+        # Kids: their Geode's picture (IQnet's 800x600), SDL 1.2's full screen
+        # scaling it (a window would stay at its size).
+        if any(k in re.sub(r'[^a-z]', '', rom.name.lower()) for k in ('eztouch', 'iqparadise', 'iqnet', 'percussionmasterkids')):
             conf['Display']['FULLSCREEN'] = '1'
-        # Go Go Strike: Allegro's 640x480 window, gamescope scales it.
+        # Go Go Strike: Allegro's 640x480 screen (scaled to the full screen
+        # by the liballeg in its lib/).
         if kind == 'gogostrike':
             conf['Display'].update({'WIDTH': '640', 'HEIGHT': '480'})
         # Orange County Choppers Pinball: its portrait picture turned upright
@@ -1219,6 +1250,10 @@ class LinuxloaderGenerator(Generator):
         # olympus, the cabinet's /SD4/readwrite beside ../data; SR; pt).
         elif any((game_dir / 'game' / exe).is_file() for exe in ('sd3', 'olympus', 'SR', 'pt')):
             game_dir = game_dir / 'game'
+        # Speed Rider's disk dump: the cabinet's bin_linux/ beside data/,
+        # rewrite/ and lib/.
+        elif (game_dir / 'bin_linux' / 'SR').is_file():
+            game_dir = game_dir / 'bin_linux'
         # Percussion Master 2008, Rock Fever 5, MuziBox, Fish Hunter SKL 2:
         # TeknoRaven's game/; Percussion Master 3: game/exe.
         # Ocean Party, Demon Hunter, Scratch: game/; Hero of Robots: game/exe.
@@ -1237,7 +1272,7 @@ class LinuxloaderGenerator(Generator):
                 break
         _fix_pt2_sound_daemon(game_dir)
         if kind == 'templerun' and (game_dir / 'tr').is_file():
-            return self._temple_run(system, game_dir, playersControllers)
+            return self._temple_run(system, game_dir, playersControllers, gameResolution)
         if kind == 'seawolf' and (game_dir / 'seawolf').is_file():
             return self._seawolf(system, game_dir, playersControllers)
         command = [str(LINUXLOADER_DIR / 'linuxloader'), '-g', str(game_dir), '-c', str(config_file)]
@@ -1257,6 +1292,10 @@ class LinuxloaderGenerator(Generator):
             # the SCardCancelTransaction/SCardSetTimeout libcasmcard links.
             library_dirs.remove(str(game_dir / 'lib'))
             library_dirs.insert(0, str(game_dir / 'lib'))
+            # Speed Rider's disk dump: the cabinet's legacy libraries
+            # (libstdc++.so.5, X11R6's, libpcsclite.so.0) in ../lib.
+            if game_dir.name == 'bin_linux' and (game_dir / 'SR').is_file():
+                library_dirs.insert(0, str(game_dir.parent / 'lib'))
             # Their libraries beside the ELF (Ogre, Scaleform, Cg...), in
             # libso/ and lib_extra/, their flattened links first.
             dirs = [game_dir] + [game_dir / d for d in ('libso', 'lib_extra') if (game_dir / d).is_dir()]
@@ -1282,17 +1321,11 @@ class LinuxloaderGenerator(Generator):
         if kind == 'occpinball':
             # Its lib/ is the cabinet's /game/dynamic/lib, with its glibc.
             library_dirs.remove(str(game_dir / 'lib'))
-        if kind == 'ghostbusters':
-            # The ELF links ESD but imports none of its symbols. Its empty
-            # compatibility library must only be offered to this game.
-            library_dirs.append(str(LINUXLOADER_DIR / 'ghostbusters'))
         if kind == 'wmmt4':
             # lib/ before Batocera's: /lib32/extralibs has an older
             # libcrypto.so.0.9.8, without the CRYPTO_memcmp its libssl needs.
             library_dirs.remove(str(game_dir / 'lib'))
             library_dirs.insert(0, str(game_dir / 'lib'))
-            # Its libcurl.so.4: a shim (linuxloader answers the servers).
-            library_dirs.append(str(LINUXLOADER_DIR / 'wmmt4'))
         if (game_dir / 'n_gun_station_rel_opt_es1').is_file():
             # Gundam: Bonds of the Battlefield: lib/ (OpenSSL 0.9.8, libcrypt
             # 2.7, the libcurl shim) before Batocera's: its libssl needs its

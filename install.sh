@@ -8,11 +8,12 @@
 set -e
 
 REPO_URL="${ARCHIVE_URL:-https://github.com/DreamerCG/linuxloader/archive/refs/heads/main.tar.gz}"
-WAL_PREFIX_URL="${WAL_PREFIX_URL:-https://media.githubusercontent.com/media/DreamerCG/linuxloader/main/system/dcg/emulators/windows-arcade-loader/wine-prefix/full.tar.gz}"
-WAL_DOTNET11_URL="${WAL_DOTNET11_URL:-https://media.githubusercontent.com/media/DreamerCG/linuxloader/main/system/dcg/emulators/windows-arcade-loader/wine-prefix/dotnet11.tar.gz}"
-WAL_PREFIX_ARCHIVE_URL_BASE="${WAL_PREFIX_ARCHIVE_URL_BASE:-https://media.githubusercontent.com/media/DreamerCG/linuxloader/main/system/dcg/emulators/windows-arcade-loader/wine-prefix}"
-WAL_RUNNER_URL="${WAL_RUNNER_URL:-https://media.githubusercontent.com/media/DreamerCG/linuxloader/main/GE-Proton11-17-x86_64.tar.gz}"
-INSTALLER_REVISION="2026-12-09-ge-proton-11-17"
+WAL_PREFIX_URL="${WAL_PREFIX_URL:-https://github.com/DreamerCG/linuxloader/releases/download/ge-proton-11-19/full.tar.gz}"
+WAL_DOTNET11_URL="${WAL_DOTNET11_URL:-https://github.com/DreamerCG/linuxloader/releases/download/ge-proton-11-19/dotnet11.tar.gz}"
+WAL_PREFIX_ARCHIVE_URL_BASE="${WAL_PREFIX_ARCHIVE_URL_BASE:-https://github.com/DreamerCG/linuxloader/releases/download/ge-proton-11-19}"
+WAL_RELEASE_URL_BASE="${WAL_RELEASE_URL_BASE:-https://github.com/DreamerCG/linuxloader/releases/download/ge-proton-11-19}"
+WAL_RUNNER_URL="${WAL_RUNNER_URL:-https://github.com/DreamerCG/linuxloader/releases/download/ge-proton-11-19/GE-Proton11-19-x86_64.tar.gz}"
+INSTALLER_REVISION="2026-12-09-ge-proton-11-19"
 DEST="/userdata"
 # Dossier temporaire sur /userdata (le /tmp de Batocera est en RAM)
 WORK="$DEST/system/.dcg_install_tmp"
@@ -59,7 +60,7 @@ download_file() {
     return 1
 }
 
-# GE-Proton is a 1.6 GB Git LFS object. Download it in verified byte ranges
+# GE-Proton is a 1.6 GB GitHub Release asset. Download it in verified byte ranges
 # so a dropped connection does not restart the entire object.
 download_lfs_object() {
     local url="$1" dest="$2" label="$3" expected_size="$4" expected_sha="$5"
@@ -249,29 +250,17 @@ for prefix in apm3-test dotnet48 hog-wild wasteland; do
         ok "Archive du préfixe Wine $prefix à jour, téléchargement ignoré"
     else
         resolve_lfs_archive "$WAL_PREFIX_ARCHIVE" "$WAL_PREFIX_ARCHIVE_URL_BASE/$prefix.tar.gz" \
-            "l'archive du préfixe Wine $prefix"
+            "l'archive du prefixe Wine $prefix"
     fi
 done
 
-# Le runner GE-Proton 11-17 est stocké dans le dépôt Git LFS. L'extraction avec
+# Le runner GE-Proton 11-19 est distribue depuis une release GitHub. Extraction avec
 # tar préserve les permissions d'exécution nécessaires aux binaires Wine.
-WAL_RUNNER="$DEST/system/wine/custom/GE-Proton11-17-x86_64"
+WAL_RUNNER="$DEST/system/wine/custom/GE-Proton11-19-x86_64"
 WAL_RUNNER_CUSTOM="$(dirname "$WAL_RUNNER")"
-WAL_RUNNER_SOURCE="$SRC/GE-Proton11-17-x86_64.tar.gz"
 WAL_RUNNER_VERSION_FILE="$WAL_RUNNER/.version"
-[ -f "$WAL_RUNNER_SOURCE" ] || fail "archive GE-Proton introuvable dans l'archive du dépôt"
-WAL_RUNNER_EXPECTED_VERSION="$(awk '$1 == "oid" && $2 ~ /^sha256:/ { sub(/^sha256:/, "", $2); print $2; exit }' "$WAL_RUNNER_SOURCE")"
-if [ -z "$WAL_RUNNER_EXPECTED_VERSION" ]; then
-    command -v sha256sum >/dev/null 2>&1 || fail "sha256sum est nécessaire pour identifier l'archive GE-Proton"
-    WAL_RUNNER_EXPECTED_VERSION="$(sha256sum "$WAL_RUNNER_SOURCE" | awk '{ print $1 }')"
-fi
-case "$WAL_RUNNER_EXPECTED_VERSION" in
-    ''|*[!0-9a-f]*)
-        fail "identifiant SHA-256 invalide pour l'archive GE-Proton"
-        ;;
-esac
-[ "${#WAL_RUNNER_EXPECTED_VERSION}" -eq 64 ] \
-    || fail "identifiant SHA-256 invalide pour l'archive GE-Proton"
+WAL_RUNNER_EXPECTED_VERSION="562f7a215806c0852cc9bf58be1fa57362382c53d086ebdfa12e04566b3956f8"
+WAL_RUNNER_EXPECTED_SIZE="1666938880"
 
 if [ -x "$WAL_RUNNER/bin/wine" ] \
     && [ -x "$WAL_RUNNER/lib/wine/x86_64-unix/wine" ] \
@@ -282,9 +271,7 @@ else
     if [ -x "$WAL_RUNNER/bin/wine" ] && [ -x "$WAL_RUNNER/lib/wine/x86_64-unix/wine" ]; then
         ok "Version GE-Proton différente ou inconnue, réinstallation requise"
     fi
-    WAL_RUNNER_ARCHIVE="$WORK/GE-Proton11-17-x86_64.tar.gz"
-    WAL_RUNNER_EXPECTED_SIZE="$(awk '$1 == "size" { print $2; exit }' "$WAL_RUNNER_SOURCE")"
-    [ -n "$WAL_RUNNER_EXPECTED_SIZE" ] || fail "taille LFS introuvable pour l’archive GE-Proton"
+    WAL_RUNNER_ARCHIVE="$WORK/GE-Proton11-19-x86_64.tar.gz"
     download_lfs_object "$WAL_RUNNER_URL" "$WAL_RUNNER_ARCHIVE" "le runner GE-Proton" \
         "$WAL_RUNNER_EXPECTED_SIZE" "$WAL_RUNNER_EXPECTED_VERSION" \
         || fail "téléchargement ou validation du runner GE-Proton impossible; aucun fichier n'a été installé"
