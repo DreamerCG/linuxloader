@@ -122,9 +122,9 @@ resolve_lfs_archive() {
     local archive="$1" url="$2" label="$3"
     [ -f "$archive" ] || return 0
     if head -n 1 "$archive" | grep -qF 'version https://git-lfs.github.com/spec/v1'; then
-        printf "  Récupération de %s stocké avec Git LFS...\n" "$label"
+        printf "  Pointeur LFS détecté pour %s; téléchargement depuis l URL configurée...\n" "$label"
         download_file "$url" "$archive" "$label" \
-            || fail "téléchargement LFS impossible après $DOWNLOAD_ATTEMPTS tentatives : $label"
+            || fail "téléchargement impossible après $DOWNLOAD_ATTEMPTS tentatives : $label"
         ok "$label téléchargé"
     fi
     gzip -t "$archive" || fail "archive invalide ou incomplète : $label"
