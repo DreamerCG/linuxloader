@@ -3,7 +3,7 @@
 # Usage (SSH sur Batocera) :
 #   curl -Ls https://raw.githubusercontent.com/DreamerCG/linuxloader/main/install.sh | bash
 # Le script télécharge l'archive complète du dépôt, puis FUSIONNE son dossier
-# "system/" dans /userdata/system/ (rien n'est supprimé dans /userdata).
+# "system/" dans /userdata/system/ et sauvegarde les anciens fichiers du lanceur.
 
 set -eo pipefail
 
@@ -53,6 +53,30 @@ download_file() {
         attempt=$((attempt + 1))
     done
     return 1
+}
+
+backup_legacy_windows_arcade_loader() {
+    local relative source destination
+    for relative in \
+        system/dcg/emulators/windows-arcade-loader \
+        system/dcg/configgen/generators/windows-arcade-loader \
+        system/dcg/configgen/dcg_launch/windows_arcade_loader.py \
+        system/configs/windows-arcade-loader \
+        system/configs/emulationstation/es_features_windowsarcadeloader.cfg \
+        system/tools/windows-arcade-loader.desktop; do
+        source="$DEST/$relative"
+        destination="$BACKUP/legacy-windows-arcade-loader/$relative"
+        if [ -e "$source" ] || [ -L "$source" ]; then
+            if [ -e "$destination" ] || [ -L "$destination" ]; then
+                fail "sauvegarde déjà existante, ancien fichier conservé : $destination"
+            fi
+            mkdir -p "$(dirname "$destination")" \
+                || fail "création du dossier de sauvegarde impossible : $destination"
+            mv "$source" "$destination" \
+                || fail "sauvegarde de l'ancien fichier impossible : $source"
+            ok "Ancien fichier sauvegardé : $relative"
+        fi
+    done
 }
 
 cleanup() {
@@ -442,6 +466,7 @@ done
 sync
 
 if [ "$missing" != 1 ]; then
+    backup_legacy_windows_arcade_loader
     if [ -f "$DEST/system/dcg/VERSION" ]; then
         mkdir -p "$BACKUP/system/dcg"
         cp -p "$DEST/system/dcg/VERSION" "$BACKUP/system/dcg/VERSION" \
