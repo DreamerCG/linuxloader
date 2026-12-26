@@ -1,0 +1,52 @@
+# Wheel of Fortune (Raw Thrills, 2019) - template, override values in
+# userprofiles/linuxloader/wheel-of-fortune.yaml.
+# Run by the Linux loader (gun game, 1366x768), its input and outputs through the launcher
+# (docs/LINUXLOADER-INTEGRATION.md).
+system: linuxloader
+name: Wheel of Fortune
+
+env:
+  # a wide picture stretched over a 4:3 screen (1: letterboxed; Batocera's KEEP ASPECT RATIO)
+  WAL_KEEP_ASPECT_RATIO: "0"
+
+linuxloader:
+  ini:
+    Display:
+      # a wide picture: stretched over a 4:3 screen unless KEEP ASPECT RATIO is on
+      KEEP_ASPECT_RATIO: "{WAL_KEEP_ASPECT_RATIO}"
+
+# The spinner (rtWof.c): the arrows (left / right) turn it slowly, through the menus; the pads'
+# left stick (lx) spins it as fast as it is pushed, the mouse by its moves (the launcher's pointer
+# on rx / ry, wrapping at the screen's edges). b1 (or a click) is the PUSH button, Start too;
+# Page Up / Down the volume.
+input:
+  stick_as_dpad: false
+  guns_enabled: true
+  guns_mouse: true
+  mouse_wrap: true
+  gun:
+    x: rx
+    y: ry
+    BTN_LEFT: b1
+  keyboard:
+    p1:
+      KEY_PAGEUP: up
+      KEY_PAGEDOWN: down
+
+# the virtual sticks' inputs -> the Linux loader's actions (its controls.ini names); the stick and
+# the mouse are read by the spinner itself
+native_map:
+  b1: Button1
+  up: Up
+  down: Down
+  left: Left
+  right: Right
+
+controls:
+  left: Spinner (slow, left)
+  right: Spinner (slow, right)
+  lx: Spinner (spin)
+  rx: Spinner (mouse)
+  b1: Push
+  up: Volume up
+  down: Volume down

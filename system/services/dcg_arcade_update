@@ -6,8 +6,8 @@ REPO_RAW="https://raw.githubusercontent.com/DreamerCG/linuxloader/main"
 VERSION_FILE="/userdata/system/dcg/VERSION"
 LOG="/userdata/system/logs/dcg_arcade_update.log"
 LINUXLOADER_DIR="/userdata/system/dcg/emulators/linuxloader"
-WAL_DESKTOP_SOURCE="/userdata/system/tools/windows-arcade-loader.desktop"
-WAL_DESKTOP_DEST="/usr/share/applications/windows-arcade-loader.desktop"
+OPEN_WAL_DESKTOP_SOURCE="/userdata/system/tools/openarcadeloader.desktop"
+OPEN_WAL_DESKTOP_DEST="/usr/share/applications/openarcadeloader.desktop"
 
 log() { echo "$(date '+%F %T') $*" >> "$LOG"; }
 
@@ -27,17 +27,18 @@ fix_linuxloader_permissions() {
     return 0
 }
 
-install_windows_arcade_loader_desktop() {
-    if [ ! -f "$WAL_DESKTOP_SOURCE" ]; then
-        log "raccourci Windows Arcade Loader introuvable : $WAL_DESKTOP_SOURCE"
+install_arcade_loader_desktop() {
+    local source="$1" destination="$2" name="$3"
+    if [ ! -f "$source" ]; then
+        log "raccourci $name introuvable : $source"
         return 0
     fi
-    if mkdir -p "$(dirname "$WAL_DESKTOP_DEST")" \
-        && cp -f "$WAL_DESKTOP_SOURCE" "$WAL_DESKTOP_DEST" \
-        && chmod 644 "$WAL_DESKTOP_DEST"; then
-        log "raccourci Windows Arcade Loader copié vers $WAL_DESKTOP_DEST"
+    if mkdir -p "$(dirname "$destination")" \
+        && cp -f "$source" "$destination" \
+        && chmod 644 "$destination"; then
+        log "raccourci $name copié vers $destination"
     else
-        log "ÉCHEC de la copie du raccourci Windows Arcade Loader"
+        log "ÉCHEC de la copie du raccourci $name"
     fi
 }
 
@@ -91,7 +92,7 @@ check_update() {
 main() {
     case "$1" in
         start)
-            install_windows_arcade_loader_desktop
+            install_arcade_loader_desktop "$OPEN_WAL_DESKTOP_SOURCE" "$OPEN_WAL_DESKTOP_DEST" "Open Arcade Loader"
             # En arrière-plan : ne bloque pas le boot.
             ( fix_linuxloader_permissions; check_update ) >/dev/null 2>&1 &
             ;;

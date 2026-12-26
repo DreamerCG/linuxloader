@@ -5,15 +5,10 @@
 # Le script télécharge l'archive complète du dépôt, puis FUSIONNE son dossier
 # "system/" dans /userdata/system/ (rien n'est supprimé dans /userdata).
 
-set -e
+set -eo pipefail
 
 REPO_URL="${ARCHIVE_URL:-https://github.com/DreamerCG/linuxloader/archive/refs/heads/main.tar.gz}"
-WAL_PREFIX_URL="${WAL_PREFIX_URL:-https://github.com/DreamerCG/linuxloader/releases/download/ge-proton-11-19/full.tar.gz}"
-WAL_DOTNET11_URL="${WAL_DOTNET11_URL:-https://github.com/DreamerCG/linuxloader/releases/download/ge-proton-11-19/dotnet11.tar.gz}"
-WAL_PREFIX_ARCHIVE_URL_BASE="${WAL_PREFIX_ARCHIVE_URL_BASE:-https://github.com/DreamerCG/linuxloader/releases/download/ge-proton-11-19}"
-WAL_RELEASE_URL_BASE="${WAL_RELEASE_URL_BASE:-https://github.com/DreamerCG/linuxloader/releases/download/ge-proton-11-19}"
-WAL_RUNNER_URL="${WAL_RUNNER_URL:-https://github.com/DreamerCG/linuxloader/releases/download/ge-proton-11-19/GE-Proton11-19-x86_64.tar.gz}"
-INSTALLER_REVISION="2026-12-09-ge-proton-11-19"
+OPEN_PREFIX_URL_BASE="${OPEN_PREFIX_URL_BASE:-https://github.com/DreamerCG/linuxloader/releases/download/openarcadeloader-prefixes-v1}"
 DEST="/userdata"
 # Dossier temporaire sur /userdata (le /tmp de Batocera est en RAM)
 WORK="$DEST/system/.dcg_install_tmp"
@@ -60,76 +55,6 @@ download_file() {
     return 1
 }
 
-# GE-Proton is a 1.6 GB GitHub Release asset. Download it in verified byte ranges
-# so a dropped connection does not restart the entire object.
-download_lfs_object() {
-    local url="$1" dest="$2" label="$3" expected_size="$4" expected_sha="$5"
-    local chunk_size=16777216 start end range_file range_headers http_code received attempt
-    command -v curl >/dev/null 2>&1 || fail "curl est nécessaire pour télécharger $label par plages"
-    range_file="$dest.part"
-    range_headers="$dest.headers"
-    rm -f "$dest" "$range_file" "$range_headers"
-    start=0
-    while [ "$start" -lt "$expected_size" ]; do
-        end=$((start + chunk_size - 1))
-        [ "$end" -lt "$expected_size" ] || end=$((expected_size - 1))
-        attempt=1
-        while [ "$attempt" -le "$DOWNLOAD_ATTEMPTS" ]; do
-            rm -f "$range_file" "$range_headers"
-            if curl -fsSL --connect-timeout 20 --max-time 300 \
-                -H "Range: bytes=$start-$end" -D "$range_headers" -o "$range_file" "$url"; then
-                http_code="$(awk '/^HTTP\// { code=$2 } END { print code }' "$range_headers")"
-                received="$(wc -c < "$range_file" | tr -d ' ')"
-                if [ "$http_code" = "206" ] && [ "$received" -eq "$((end - start + 1))" ]; then
-                    break
-                fi
-                warn "Réponse de plage invalide pour $label (HTTP $http_code, $received octets reçus, $((end - start + 1)) attendus)"
-                rm -f "$range_file" "$range_headers" "$dest"
-                return 1
-            fi
-            warn "Erreur réseau pour $label, plage $start-$end (tentative $attempt/$DOWNLOAD_ATTEMPTS)"
-            rm -f "$range_file" "$range_headers"
-            attempt=$((attempt + 1))
-            [ "$attempt" -le "$DOWNLOAD_ATTEMPTS" ] && sleep 3
-        done
-        if [ "$attempt" -gt "$DOWNLOAD_ATTEMPTS" ]; then
-            rm -f "$dest" "$range_file" "$range_headers"
-            return 1
-        fi
-        cat "$range_file" >> "$dest" || return 1
-        start=$((end + 1))
-        printf '\r  Téléchargement %s : %s/%s Mio' "$label" "$((start / 1048576))" "$(((expected_size + 1048575) / 1048576))"
-    done
-    printf '\n'
-    rm -f "$range_file" "$range_headers"
-    if [ "$(sha256sum "$dest" | awk '{ print $1 }')" != "$expected_sha" ]; then
-        warn "SHA-256 incorrect pour $label; archive supprimée (octets reçus : $(wc -c < "$dest" | tr -d ' '))"
-        rm -f "$dest"
-        return 1
-    fi
-    # The LFS object can be a gzip-compressed tarball or a plain tar archive
-    # (the latter was published with the .tar.gz name for newer GE-Proton builds).
-    if ! gzip -t "$dest" >/dev/null 2>&1 \
-        && ! tar -tf "$dest" >/dev/null 2>&1; then
-        warn "L’empreinte est correcte, mais $label n’est ni une archive gzip ni une archive tar valide"
-        rm -f "$dest"
-        return 1
-    fi
-    return 0
-}
-
-resolve_lfs_archive() {
-    local archive="$1" url="$2" label="$3"
-    [ -f "$archive" ] || return 0
-    if head -n 1 "$archive" | grep -qF 'version https://git-lfs.github.com/spec/v1'; then
-        printf "  Pointeur LFS détecté pour %s; téléchargement depuis l URL configurée...\n" "$label"
-        download_file "$url" "$archive" "$label" \
-            || fail "téléchargement impossible après $DOWNLOAD_ATTEMPTS tentatives : $label"
-        ok "$label téléchargé"
-    fi
-    gzip -t "$archive" || fail "archive invalide ou incomplète : $label"
-}
-
 cleanup() {
     code=$?
     rm -rf "$WORK"
@@ -162,145 +87,31 @@ rm -f "$WORK/archive.tar.gz"
 SRC="$(find "$WORK" -mindepth 1 -maxdepth 1 -type d | head -n 1)"
 [ -n "$SRC" ] && [ -d "$SRC/system" ] || fail "dossier 'system' introuvable dans l'archive"
 
-WAL_PREFIX="$SRC/system/dcg/emulators/windows-arcade-loader/wine-prefix/full.tar.gz"
-INSTALLED_WAL_PREFIX="$DEST/system/dcg/emulators/windows-arcade-loader/wine-prefix/full.tar.gz"
-WAL_PREFIX_VERSION="$SRC/system/dcg/emulators/windows-arcade-loader/wine-prefix/full.version"
-INSTALLED_WAL_PREFIX_VERSION="$DEST/system/dcg/emulators/windows-arcade-loader/wine-prefix/full.version"
-WAL_DOTNET11="$SRC/system/dcg/emulators/windows-arcade-loader/wine-prefix/dotnet11.tar.gz"
-INSTALLED_WAL_DOTNET11="$DEST/system/dcg/emulators/windows-arcade-loader/wine-prefix/dotnet11.tar.gz"
-WAL_DOTNET11_VERSION="$SRC/system/dcg/emulators/windows-arcade-loader/wine-prefix/dotnet11.version"
-INSTALLED_WAL_DOTNET11_VERSION="$DEST/system/dcg/emulators/windows-arcade-loader/wine-prefix/dotnet11.version"
-WAL_PREFIX_EXPECTED_SIZE=""
-WAL_PREFIX_EXPECTED_VERSION=""
-if [ -f "$WAL_PREFIX_VERSION" ]; then
-    WAL_PREFIX_EXPECTED_VERSION="$(tr -d '\r\n' < "$WAL_PREFIX_VERSION")"
-    [ -n "$WAL_PREFIX_EXPECTED_VERSION" ] || fail "fichier de version du préfixe Wine vide"
-fi
-if head -n 1 "$WAL_PREFIX" | grep -qF 'version https://git-lfs.github.com/spec/v1'; then
-    WAL_PREFIX_EXPECTED_SIZE="$(awk '$1 == "size" { print $2; exit }' "$WAL_PREFIX")"
-fi
-USE_INSTALLED_WAL_PREFIX=0
-if [ -f "$INSTALLED_WAL_PREFIX" ] \
-    && ! head -n 1 "$INSTALLED_WAL_PREFIX" | grep -qF 'version https://git-lfs.github.com/spec/v1' \
-    && gzip -t "$INSTALLED_WAL_PREFIX" >/dev/null 2>&1; then
-    if [ -n "$WAL_PREFIX_EXPECTED_VERSION" ]; then
-        if [ -f "$INSTALLED_WAL_PREFIX_VERSION" ] \
-            && [ "$(tr -d '\r\n' < "$INSTALLED_WAL_PREFIX_VERSION")" = "$WAL_PREFIX_EXPECTED_VERSION" ]; then
-            USE_INSTALLED_WAL_PREFIX=1
-        else
-            ok "Version du préfixe Wine différente ou absente, téléchargement requis"
-        fi
-    elif [ -z "$WAL_PREFIX_EXPECTED_SIZE" ] \
-        || [ "$(wc -c < "$INSTALLED_WAL_PREFIX" | tr -d '[:space:]')" = "$WAL_PREFIX_EXPECTED_SIZE" ]; then
-        USE_INSTALLED_WAL_PREFIX=1
+# Ne jamais écraser une archive OpenArcadeLoader déjà installée.
+OPEN_PREFIX_DIR="$SRC/system/dcg/emulators/openarcadeloader/wine-prefix"
+INSTALLED_OPEN_PREFIX_DIR="$DEST/system/dcg/emulators/openarcadeloader/wine-prefix"
+mkdir -p "$OPEN_PREFIX_DIR"
+for prefix in full dotnet11 dotnet48; do
+    case "$prefix" in
+        full) expected_sha=ce0d4c45481ee24aed5d4f64aad083912a777af2f63e301bff979408b11c641c ;;
+        dotnet11) expected_sha=f783ffe53c0d521348403b621a2bd979c11953f49b14b5001ec771e8df479209 ;;
+        dotnet48) expected_sha=f78b2a4f953f7720489263f79526430ff709513bd883a48dd3f029a58eb7864f ;;
+    esac
+    installed="$INSTALLED_OPEN_PREFIX_DIR/$prefix.tar.gz"
+    archive="$OPEN_PREFIX_DIR/$prefix.tar.gz"
+    if [ -e "$installed" ] || [ -L "$installed" ]; then
+        [ -f "$installed" ] && gzip -t "$installed" >/dev/null 2>&1 \
+            || fail "archive existante invalide, conservée sans modification : $installed"
+        rm -f "$archive"
+        ok "Archive OpenArcadeLoader existante conservée : $prefix"
     else
-        ok "Taille du préfixe Wine différente de la version distante, téléchargement requis"
-    fi
-fi
-if [ "$USE_INSTALLED_WAL_PREFIX" = 1 ]; then
-    cp -p "$INSTALLED_WAL_PREFIX" "$WAL_PREFIX" \
-        || fail "réutilisation de l'archive du préfixe Wine installée impossible"
-    ok "Archive du préfixe Wine à jour, téléchargement ignoré"
-else
-    resolve_lfs_archive "$WAL_PREFIX" "$WAL_PREFIX_URL" "l'archive du préfixe Wine"
-fi
-
-WAL_DOTNET11_EXPECTED_VERSION=""
-if [ -f "$WAL_DOTNET11_VERSION" ]; then
-    WAL_DOTNET11_EXPECTED_VERSION="$(tr -d '\r\n' < "$WAL_DOTNET11_VERSION")"
-    [ -n "$WAL_DOTNET11_EXPECTED_VERSION" ] || fail "fichier de version du préfixe .NET 1.1 vide"
-fi
-USE_INSTALLED_WAL_DOTNET11=0
-if [ -f "$INSTALLED_WAL_DOTNET11" ] \
-    && ! head -n 1 "$INSTALLED_WAL_DOTNET11" | grep -qF 'version https://git-lfs.github.com/spec/v1' \
-    && gzip -t "$INSTALLED_WAL_DOTNET11" >/dev/null 2>&1 \
-    && [ -n "$WAL_DOTNET11_EXPECTED_VERSION" ] \
-    && [ -f "$INSTALLED_WAL_DOTNET11_VERSION" ] \
-    && [ "$(tr -d '\r\n' < "$INSTALLED_WAL_DOTNET11_VERSION")" = "$WAL_DOTNET11_EXPECTED_VERSION" ]; then
-    USE_INSTALLED_WAL_DOTNET11=1
-fi
-if [ "$USE_INSTALLED_WAL_DOTNET11" = 1 ]; then
-    cp -p "$INSTALLED_WAL_DOTNET11" "$WAL_DOTNET11" \
-        || fail "réutilisation de l'archive du préfixe .NET 1.1 installée impossible"
-    ok "Archive du préfixe .NET 1.1 à jour, téléchargement ignoré"
-else
-    resolve_lfs_archive "$WAL_DOTNET11" "$WAL_DOTNET11_URL" "l'archive du préfixe .NET 1.1"
-fi
-
-# Les autres préfixes sont versionnés comme full et dotnet11, et peuvent ainsi
-# réutiliser une archive déjà installée quand son contenu n'a pas changé.
-for prefix in apm3-test dotnet48 hog-wild wasteland; do
-    WAL_PREFIX_ARCHIVE="$SRC/system/dcg/emulators/windows-arcade-loader/wine-prefix/$prefix.tar.gz"
-    INSTALLED_WAL_PREFIX_ARCHIVE="$DEST/system/dcg/emulators/windows-arcade-loader/wine-prefix/$prefix.tar.gz"
-    WAL_PREFIX_ARCHIVE_VERSION="$SRC/system/dcg/emulators/windows-arcade-loader/wine-prefix/$prefix.version"
-    INSTALLED_WAL_PREFIX_ARCHIVE_VERSION="$DEST/system/dcg/emulators/windows-arcade-loader/wine-prefix/$prefix.version"
-    [ -f "$WAL_PREFIX_ARCHIVE_VERSION" ] \
-        || fail "fichier de version du préfixe Wine $prefix introuvable"
-    WAL_PREFIX_ARCHIVE_EXPECTED_VERSION="$(tr -d '\r\n' < "$WAL_PREFIX_ARCHIVE_VERSION")"
-    [ -n "$WAL_PREFIX_ARCHIVE_EXPECTED_VERSION" ] \
-        || fail "fichier de version du préfixe Wine $prefix vide"
-
-    if [ -f "$INSTALLED_WAL_PREFIX_ARCHIVE" ] \
-        && ! head -n 1 "$INSTALLED_WAL_PREFIX_ARCHIVE" | grep -qF 'version https://git-lfs.github.com/spec/v1' \
-        && gzip -t "$INSTALLED_WAL_PREFIX_ARCHIVE" >/dev/null 2>&1 \
-        && [ -f "$INSTALLED_WAL_PREFIX_ARCHIVE_VERSION" ] \
-        && [ "$(tr -d '\r\n' < "$INSTALLED_WAL_PREFIX_ARCHIVE_VERSION")" = "$WAL_PREFIX_ARCHIVE_EXPECTED_VERSION" ]; then
-        cp -p "$INSTALLED_WAL_PREFIX_ARCHIVE" "$WAL_PREFIX_ARCHIVE" \
-            || fail "réutilisation de l'archive du préfixe Wine $prefix installée impossible"
-        ok "Archive du préfixe Wine $prefix à jour, téléchargement ignoré"
-    else
-        resolve_lfs_archive "$WAL_PREFIX_ARCHIVE" "$WAL_PREFIX_ARCHIVE_URL_BASE/$prefix.tar.gz" \
-            "l'archive du prefixe Wine $prefix"
+        download_file "$OPEN_PREFIX_URL_BASE/$prefix.tar.gz" "$archive" "le préfixe $prefix" \
+            || fail "téléchargement impossible du préfixe $prefix (release publiée nécessaire)"
+        [ "$(sha256sum "$archive" | awk '{print $1}')" = "$expected_sha" ] \
+            || fail "empreinte SHA-256 incorrecte pour le préfixe $prefix"
+        ok "Archive OpenArcadeLoader téléchargée : $prefix"
     fi
 done
-
-# Le runner GE-Proton 11-19 est distribue depuis une release GitHub. Extraction avec
-# tar préserve les permissions d'exécution nécessaires aux binaires Wine.
-WAL_RUNNER="$DEST/system/wine/custom/GE-Proton11-19-x86_64"
-WAL_RUNNER_CUSTOM="$(dirname "$WAL_RUNNER")"
-WAL_RUNNER_VERSION_FILE="$WAL_RUNNER/.version"
-WAL_RUNNER_EXPECTED_VERSION="562f7a215806c0852cc9bf58be1fa57362382c53d086ebdfa12e04566b3956f8"
-WAL_RUNNER_EXPECTED_SIZE="1666938880"
-
-if [ -x "$WAL_RUNNER/bin/wine" ] \
-    && [ -x "$WAL_RUNNER/lib/wine/x86_64-unix/wine" ] \
-    && [ -f "$WAL_RUNNER_VERSION_FILE" ] \
-    && [ "$(tr -d '\r\n' < "$WAL_RUNNER_VERSION_FILE")" = "$WAL_RUNNER_EXPECTED_VERSION" ]; then
-    ok "Runner GE-Proton à jour, téléchargement ignoré"
-else
-    if [ -x "$WAL_RUNNER/bin/wine" ] && [ -x "$WAL_RUNNER/lib/wine/x86_64-unix/wine" ]; then
-        ok "Version GE-Proton différente ou inconnue, réinstallation requise"
-    fi
-    WAL_RUNNER_ARCHIVE="$WORK/GE-Proton11-19-x86_64.tar.gz"
-    download_lfs_object "$WAL_RUNNER_URL" "$WAL_RUNNER_ARCHIVE" "le runner GE-Proton" \
-        "$WAL_RUNNER_EXPECTED_SIZE" "$WAL_RUNNER_EXPECTED_VERSION" \
-        || fail "téléchargement ou validation du runner GE-Proton impossible; aucun fichier n'a été installé"
-    command -v sha256sum >/dev/null 2>&1 || fail "sha256sum est nécessaire pour vérifier l'archive GE-Proton"
-    WAL_RUNNER_ACTUAL_VERSION="$(sha256sum "$WAL_RUNNER_ARCHIVE" | awk '{ print $1 }')"
-    [ "$WAL_RUNNER_ACTUAL_VERSION" = "$WAL_RUNNER_EXPECTED_VERSION" ] \
-        || fail "l'archive GE-Proton téléchargée ne correspond pas à la version attendue"
-    if ! gzip -t "$WAL_RUNNER_ARCHIVE" >/dev/null 2>&1 \
-        && ! tar -tf "$WAL_RUNNER_ARCHIVE" >/dev/null 2>&1; then
-        fail "l'archive GE-Proton a une empreinte correcte mais n'est ni gzip ni tar valide; aucun fichier n'a été installé"
-    fi
-    mkdir -p "$WAL_RUNNER_CUSTOM"
-    # L'archive du dépôt contient déjà le dossier GE-Proton complet à sa racine.
-    # On l'extrait donc directement dans wine/custom pour garder son arborescence.
-    rm -rf "$WAL_RUNNER"
-    if gzip -t "$WAL_RUNNER_ARCHIVE" >/dev/null 2>&1; then
-        tar -xzpf "$WAL_RUNNER_ARCHIVE" -C "$WAL_RUNNER_CUSTOM"
-    else
-        tar -xpf "$WAL_RUNNER_ARCHIVE" -C "$WAL_RUNNER_CUSTOM"
-    fi \
-        || fail "extraction du runner GE-Proton dans $WAL_RUNNER_CUSTOM impossible"
-    [ -x "$WAL_RUNNER/bin/wine" ] \
-        || fail "le runner extrait ne contient pas bin/wine exécutable dans $WAL_RUNNER"
-    [ -x "$WAL_RUNNER/lib/wine/x86_64-unix/wine" ] \
-        || fail "le runner extrait ne contient pas lib/wine/x86_64-unix/wine exécutable dans $WAL_RUNNER"
-    printf '%s\n' "$WAL_RUNNER_EXPECTED_VERSION" > "$WAL_RUNNER_VERSION_FILE" \
-        || fail "enregistrement de la version GE-Proton impossible"
-    ok "Runner GE-Proton téléchargé et installé dans $WAL_RUNNER"
-fi
 
 NFILES="$(find "$SRC/system" -type f | wc -l)"
 ok "$NFILES fichiers prêts à installer"
@@ -314,9 +125,14 @@ while read -r f; do
         cp -p "$DEST/$f" "$BACKUP/$f"
         NBACKUP=$((NBACKUP + 1))
     fi
-done < <(cd "$SRC" && find system -type f)
+done < <(cd "$SRC" && find system -type f \
+    ! -path 'system/dcg/emulators/windows-arcade-loader/*' \
+    ! -path 'system/dcg/configgen/generators/windows-arcade-loader/*' \
+    ! -path 'system/dcg/configgen/dcg_launch/windows_arcade_loader.py' \
+    ! -path 'system/tools/windows-arcade-loader.desktop' \
+    ! -path 'system/configs/emulationstation/es_features_windowsarcadeloader.cfg')
 if [ "$NBACKUP" -gt 0 ]; then
-    ok "$NBACKUP fichier(s) sauvegardé(s) temporairement (supprimés si tout se passe bien)"
+    ok "$NBACKUP fichier(s) sauvegardé(s)"
 else
     ok "Première installation, rien à sauvegarder"
 fi
@@ -324,42 +140,55 @@ fi
 # --- 4. Copie --------------------------------------------------------------
 step "Copie des fichiers vers $DEST/system"
 mkdir -p "$DEST/system"
-cp -a "$SRC/system/." "$DEST/system/"
-# Copie aussi explicitement la version du préfixe, utilisée au prochain démarrage
-# de l'installateur pour décider si l'archive déjà installée peut être réutilisée.
-if [ -f "$WAL_PREFIX_VERSION" ]; then
-    mkdir -p "$(dirname "$INSTALLED_WAL_PREFIX_VERSION")"
-    cp -f "$WAL_PREFIX_VERSION" "$INSTALLED_WAL_PREFIX_VERSION" \
-        || fail "copie de la version du préfixe Wine impossible"
-fi
+tar -C "$SRC/system" \
+    --exclude='./dcg/emulators/windows-arcade-loader' \
+    --exclude='./dcg/configgen/generators/windows-arcade-loader' \
+    --exclude='./dcg/configgen/dcg_launch/windows_arcade_loader.py' \
+    --exclude='./tools/windows-arcade-loader.desktop' \
+    --exclude='./configs/emulationstation/es_features_windowsarcadeloader.cfg' \
+    -cf - . | tar -C "$DEST/system" -xpf - \
+    || fail "copie des fichiers impossible"
 ok "Fichiers copiés"
 
-WAL_DESKTOP="$DEST/system/tools/windows-arcade-loader.desktop"
-if [ -f "$WAL_DESKTOP" ]; then
-    mkdir -p /usr/share/applications
-    cp -f "$WAL_DESKTOP" /usr/share/applications/windows-arcade-loader.desktop \
-        || fail "copie du raccourci Windows Arcade Loader impossible"
-    chmod 644 /usr/share/applications/windows-arcade-loader.desktop
-    ok "Raccourci Windows Arcade Loader installé dans /usr/share/applications"
-else
-    warn "Raccourci introuvable : $WAL_DESKTOP"
+OLD_DESKTOP="/usr/share/applications/windows-arcade-loader.desktop"
+if [ -f "$OLD_DESKTOP" ]; then
+    mkdir -p "$BACKUP/usr/share/applications"
+    cp -p "$OLD_DESKTOP" "$BACKUP/usr/share/applications/" \
+        || fail "sauvegarde de l'ancien raccourci impossible"
+    tmp_desktop="$(mktemp "${OLD_DESKTOP}.XXXXXX")" \
+        || fail "création du fichier temporaire de raccourci impossible"
+    cp -p "$OLD_DESKTOP" "$tmp_desktop" \
+        || { rm -f "$tmp_desktop"; fail "copie des permissions du raccourci impossible"; }
+    awk '
+        { sub(/\r$/, "") }
+        /^\[/ { in_desktop = ($0 == "[Desktop Entry]") }
+        in_desktop && /^Hidden=/ { next }
+        { print }
+        in_desktop && $0 == "[Desktop Entry]" { print "Hidden=true"; found = 1 }
+        END { if (!found) exit 1 }
+    ' "$OLD_DESKTOP" > "$tmp_desktop" \
+        || { rm -f "$tmp_desktop"; fail "désactivation de l'ancien raccourci impossible"; }
+    mv "$tmp_desktop" "$OLD_DESKTOP" \
+        || { rm -f "$tmp_desktop"; fail "remplacement de l'ancien raccourci impossible"; }
+    ok "Ancien raccourci masqué et sauvegardé"
 fi
 
-# Supprime uniquement les bibliothèques LinuxLoader qui ne sont plus dans
-# l'archive courante. Les autres fichiers utilisateur restent intacts.
-SRC_LL="$SRC/system/dcg/emulators/linuxloader"
-DEST_LL="$DEST/system/dcg/emulators/linuxloader"
-REMOVED_SO=0
-if [ -d "$SRC_LL" ] && [ -d "$DEST_LL" ]; then
-    while IFS= read -r -d '' old_so; do
-        relative="${old_so#"$DEST_LL"/}"
-        if [ ! -f "$SRC_LL/$relative" ]; then
-            rm -f "$old_so"
-            REMOVED_SO=$((REMOVED_SO + 1))
-        fi
-    done < <(find "$DEST_LL" -type f -name '*.so' -print0)
+OPEN_WAL_DESKTOP="$DEST/system/tools/openarcadeloader.desktop"
+if [ -f "$OPEN_WAL_DESKTOP" ]; then
+    mkdir -p /usr/share/applications
+    if [ -f /usr/share/applications/openarcadeloader.desktop ]; then
+        mkdir -p "$BACKUP/usr/share/applications"
+        cp -p /usr/share/applications/openarcadeloader.desktop "$BACKUP/usr/share/applications/" \
+            || fail "sauvegarde du raccourci Open Arcade Loader impossible"
+    fi
+    cp -f "$OPEN_WAL_DESKTOP" /usr/share/applications/openarcadeloader.desktop \
+        || fail "copie du raccourci Open Arcade Loader impossible"
+    chmod 644 /usr/share/applications/openarcadeloader.desktop \
+        || fail "permissions du raccourci Open Arcade Loader impossibles"
+    ok "Raccourci Open Arcade Loader installé dans /usr/share/applications"
+else
+    warn "Raccourci introuvable : $OPEN_WAL_DESKTOP"
 fi
-ok "$REMOVED_SO bibliothèque(s) .so obsolète(s) supprimée(s)"
 
 # --- 5. Finalisation -------------------------------------------------------
 step "Finalisation (fins de ligne, droits, dossiers)"
@@ -377,7 +206,6 @@ for f in \
     "$DEST/system/configs/emulationstation/es_systems_segaalls.cfg" \
     "$DEST/system/configs/emulationstation/es_systems_seganu.cfg" \
     "$DEST/system/configs/emulationstation/es_systems_unis.cfg" \
-    "$DEST/system/configs/emulationstation/es_systems_gaelco.cfg" \
     "$DEST/system/configs/emulationstation/es_systems_konamipc.cfg" \
     "$DEST/system/configs/emulationstation/es_systems_globalvr.cfg" \
     "$DEST/system/configs/emulationstation/es_systems_adrenaline.cfg" \
@@ -385,10 +213,14 @@ for f in \
     "$DEST/system/configs/emulationstation/es_systems_arcadepc.cfg" \
     "$DEST/system/configs/emulationstation/es_systems_igspc.cfg" \
     "$DEST/system/configs/emulationstation/es_features_linuxloader.cfg" \
-    "$DEST/system/configs/emulationstation/es_features_windowsarcadeloader.cfg"; do
+    "$DEST/system/configs/emulationstation/es_features_openarcadeloader.cfg"; do
     [ -f "$f" ] && sed -i 's/\r$//' "$f"
 done
-find "$DEST/system/dcg/configgen" -name '*.py' -exec sed -i 's/\r$//' {} + 2>/dev/null || true
+while IFS= read -r f; do
+    [ -f "$DEST/$f" ] && sed -i 's/\r$//' "$DEST/$f"
+done < <(cd "$SRC" && find system/dcg/configgen -name '*.py' -type f \
+    ! -path 'system/dcg/configgen/generators/windows-arcade-loader/*' \
+    ! -path 'system/dcg/configgen/dcg_launch/windows_arcade_loader.py')
 ok "Fins de ligne corrigées"
 
 chmod +x "$DEST/system/dcg/configgen/dcglauncher" 2>/dev/null || true
@@ -407,26 +239,24 @@ LL="$DEST/system/dcg/emulators/linuxloader"
 if [ -d "$LL" ]; then
     chmod -R 755 "$LL"
 fi
-WAL="$DEST/system/dcg/emulators/windows-arcade-loader"
-if [ -d "$WAL" ]; then
-    for f in arcade-launcher arcade-launcher-gui; do
-        [ -f "$WAL/$f" ] && chmod +x "$WAL/$f"
+OPEN_WAL="$DEST/system/dcg/emulators/openarcadeloader"
+if [ -d "$OPEN_WAL" ]; then
+    for f in arcade-loader arcade-loader-gui; do
+        [ -f "$OPEN_WAL/$f" ] && chmod +x "$OPEN_WAL/$f"
     done
 fi
 ok "Droits d'exécution appliqués"
 
 SVC="$DEST/system/services/dcg_arcade_update"
 if [ -f "$SVC" ]; then
-    # Retire l'ancien service dcg_update remplacé par dcg_arcade_update
+    # Désactive l'ancien service sans supprimer ses fichiers.
     OLD_SVC="$DEST/system/services/dcg_update"
     if [ -e "$OLD_SVC" ]; then
         if command -v batocera-services >/dev/null 2>&1; then
             batocera-services disable dcg_update >/dev/null 2>&1 || true
         fi
-        rm -f "$OLD_SVC"
-        ok "Ancien service dcg_update retiré"
+        ok "Ancien service dcg_update conservé"
     fi
-    rm -f /userdata/system/logs/dcg_update.log
 
     sed -i 's/\r$//' "$SVC"
     chmod +x "$SVC"
@@ -446,7 +276,6 @@ for dir in \
     seganu \
     konamipc \
     nesicax \
-    gaelco \
     nesicax2 \
     unis \
     rawthrills \
@@ -482,7 +311,25 @@ ok "Dossiers ROM et configs vérifiés"
 # --- 6. Préconfiguration des jeux (batocera.conf) --------------------------
 step "Préconfiguration des jeux (batocera.conf)"
 BATOCERA_CONF="$DEST/system/batocera.conf"
-[ -f "$BATOCERA_CONF" ] || touch "$BATOCERA_CONF"
+if [ -f "$BATOCERA_CONF" ]; then
+    mkdir -p "$BACKUP/system"
+    cp -p "$BATOCERA_CONF" "$BACKUP/system/batocera.conf" \
+        || fail "sauvegarde de batocera.conf impossible"
+    tmp_conf="$(mktemp "${BATOCERA_CONF}.XXXXXX")" \
+        || fail "création du fichier temporaire de migration impossible"
+    cp -p "$BATOCERA_CONF" "$tmp_conf" \
+        || fail "copie des permissions de batocera.conf impossible"
+    awk '
+        /^[^#].*\.(emulator|core)=windows-arcade-loader\r?$/ {
+            sub(/=windows-arcade-loader/, "=openarcadeloader")
+        }
+        { print }
+    ' "$BATOCERA_CONF" > "$tmp_conf" \
+        || fail "migration de batocera.conf impossible"
+    mv "$tmp_conf" "$BATOCERA_CONF" || fail "remplacement de batocera.conf impossible"
+else
+    touch "$BATOCERA_CONF"
+fi
 
 # Ajoute ou remplace les clés fournies par temp.conf, sans modifier les autres.
 conf_set() {
@@ -522,6 +369,14 @@ if [ -f "$TEMP_CONF" ]; then
     sed -i 's/\r$//' "$TEMP_CONF"
     while IFS= read -r line || [ -n "$line" ]; do
         case "$line" in ''|\#*) continue ;; esac
+        key="${line%%=*}"
+        case "$key" in
+            *'['*'].emulator'|*'['*'].core')
+                if awk -v k="$key=" 'index($0, k) == 1 { found = 1 } END { exit !found }' "$BATOCERA_CONF"; then
+                    continue
+                fi
+                ;;
+        esac
         if conf_set "$line"; then
             CONF_ADDED=$((CONF_ADDED + 1))
         else
@@ -549,21 +404,14 @@ for f in \
     system/dcg/configgen/dcglauncher \
     system/dcg/configgen/generators/linuxloader/linuxloaderGenerator.py \
     system/dcg/configgen/generators/wine/wineGenerator.py \
-    system/dcg/configgen/generators/windows-arcade-loader/windowsArcadeLoaderGenerator.py \
+    system/dcg/configgen/generators/openarcadeloader/openArcadeLoaderGenerator.py \
     system/dcg/emulators/linuxloader/linuxloader \
-    system/dcg/emulators/windows-arcade-loader/arcade-launcher \
-    system/dcg/emulators/windows-arcade-loader/launcher.yaml \
-    system/dcg/emulators/windows-arcade-loader/wine-prefix/full.tar.gz \
-    system/dcg/emulators/windows-arcade-loader/wine-prefix/apm3-test.tar.gz \
-    system/dcg/emulators/windows-arcade-loader/wine-prefix/apm3-test.version \
-    system/dcg/emulators/windows-arcade-loader/wine-prefix/dotnet11.tar.gz \
-    system/dcg/emulators/windows-arcade-loader/wine-prefix/dotnet11.version \
-    system/dcg/emulators/windows-arcade-loader/wine-prefix/dotnet48.tar.gz \
-    system/dcg/emulators/windows-arcade-loader/wine-prefix/dotnet48.version \
-    system/dcg/emulators/windows-arcade-loader/wine-prefix/hog-wild.tar.gz \
-    system/dcg/emulators/windows-arcade-loader/wine-prefix/hog-wild.version \
-    system/dcg/emulators/windows-arcade-loader/wine-prefix/wasteland.tar.gz \
-    system/dcg/emulators/windows-arcade-loader/wine-prefix/wasteland.version \
+    system/dcg/emulators/openarcadeloader/arcade-loader \
+    system/dcg/emulators/openarcadeloader/arcade-loader-gui \
+    system/dcg/emulators/openarcadeloader/launcher.yaml \
+    system/dcg/emulators/openarcadeloader/wine-prefix/full.tar.gz \
+    system/dcg/emulators/openarcadeloader/wine-prefix/dotnet11.tar.gz \
+    system/dcg/emulators/openarcadeloader/wine-prefix/dotnet48.tar.gz \
     system/configs/emulationstation/es_systems_teknoparrot.cfg \
     system/configs/emulationstation/es_systems_nesicax.cfg \
     system/configs/emulationstation/es_systems_nesicax2.cfg \
@@ -572,7 +420,6 @@ for f in \
     system/configs/emulationstation/es_systems_typex2.cfg \
     system/configs/emulationstation/es_systems_globalvr.cfg \
     system/configs/emulationstation/es_systems_segare.cfg \
-    system/configs/emulationstation/es_systems_gaelco.cfg \
     system/configs/emulationstation/es_systems_segaer.cfg \
     system/configs/emulationstation/es_systems_segarw.cfg \
     system/configs/emulationstation/es_systems_segaalls.cfg \
@@ -584,7 +431,7 @@ for f in \
     system/configs/emulationstation/es_systems_namcoes3.cfg \
     system/configs/emulationstation/es_systems_adrenaline.cfg \
     system/configs/emulationstation/es_features_linuxloader.cfg \
-    system/configs/emulationstation/es_features_windowsarcadeloader.cfg; do
+    system/configs/emulationstation/es_features_openarcadeloader.cfg; do
     if [ -e "$DEST/$f" ]; then
         ok "$f"
     else
@@ -594,19 +441,23 @@ for f in \
 done
 sync
 
-# Installation réussie : la sauvegarde temporaire n'est plus utile
-if [ -d "$BACKUP" ]; then
-    rm -rf "$BACKUP"
-    ok "Sauvegarde temporaire supprimée"
+if [ "$missing" != 1 ]; then
+    if [ -f "$DEST/system/dcg/VERSION" ]; then
+        mkdir -p "$BACKUP/system/dcg"
+        cp -p "$DEST/system/dcg/VERSION" "$BACKUP/system/dcg/VERSION" \
+            || fail "sauvegarde de la version DCG impossible"
+    fi
+    cp -f "$SRC/VERSION" "$DEST/system/dcg/VERSION" \
+        || fail "enregistrement de la version DCG impossible"
 fi
 
-if [ "$missing" != 1 ]; then
-    cp -f "$SRC/VERSION" "$DEST/system/dcg/VERSION" 2>/dev/null || true
+if [ -d "$BACKUP" ]; then
+    ok "Sauvegarde conservée : $BACKUP"
 fi
 
 printf "\n"
 if [ "$missing" = 1 ]; then
-    warn "Installation terminée, mais des fichiers sont manquants dans l'archive."
+    fail "Installation incomplète : des fichiers sont manquants."
 else
     printf "${B}${G}✔ Installation terminée avec succès !${N}\n"
 fi

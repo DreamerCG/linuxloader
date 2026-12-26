@@ -1,0 +1,40 @@
+# GigaWing Generations (Takumi, Taito Type X) - template, override values in
+# userprofiles/typex/gigawing-generations.yaml.
+system: typex
+name: GigaWing Generations
+
+# Direct3D 8 game (DXVK d3d8), JVS I/O on COM2.
+# Music is DirectMusic: native DirectMusic + DirectSound + the GM DLS sound bank (as Chaos
+# Breaker).
+tricks: [dmband, dmcompos, dmime, dmloader, dmscript, dmstyle, dmsynth, dmusic, dmusic32, dsound, dswave, dsdmo, gmdls]
+# The dumps' dinput8.dll is Microsoft's: use wine's.
+# The Landscape/Bezel dump's rotation (dgVoodoo's D3D8.dll / D3D9.dll / DDraw.dll / D3DImm.dll,
+# ReShade as dxgi.dll) is not used: the payload turns the picture itself (WAL_ROTATE below).
+hide: [dinput8.dll, D3D8.dll, D3D9.dll, DDraw.dll, D3DImm.dll, dxgi.dll]
+
+# Buttons Shot, Bomb = b1, b2 (default mapping).
+
+env:
+  # The vertical game's sideways 640x480 picture turned upright (a quarter turn
+  # counter-clockwise) and scaled to the screen's height, in a screen-sized swap chain of the
+  # payload's (rotate_d3d8.rs); "0": the picture as the game draws it (a portrait screen).
+  WAL_ROTATE: "270"
+  # The Landscape/Bezel dump's cabinet art (its ReShade overlay, transparent where the picture
+  # shows), blended over the turned picture; other dumps have none (black around).
+  WAL_BEZEL: reshade-shaders/Textures/CFX_hud.png
+
+options:
+  - title: Display
+    options:
+      - key: WAL_ROTATE
+        label: Rotation
+        kind: choice
+        choices: ["270", "90", "0"]
+        description: >-
+          270: the vertical game upright on a landscape screen (the bezel around it). 90: turned
+          the other way. 0: the picture as the game draws it, for a screen turned on its side.
+
+# Control names (the GUI's mapping rows).
+controls:
+  b1: Shot
+  b2: Bomb

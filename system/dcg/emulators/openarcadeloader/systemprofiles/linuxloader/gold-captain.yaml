@@ -1,0 +1,23 @@
+# Gold Captain (IGS, 2009) - template, override values in
+# userprofiles/linuxloader/gold-captain.yaml.
+# Run by the Linux loader (panel game, 640x480), its input and outputs through the launcher
+# (docs/LINUXLOADER-INTEGRATION.md).
+system: linuxloader
+name: Gold Captain
+
+linuxloader:
+  env:
+    # its SDL 1.2 (built in) has no ALSA driver: OSS, the loader's /dev/dsp (its SDL3 on ALSA)
+    SDL_AUDIODRIVER: dsp
+  ini:
+    Display:
+      # its own shape kept (black bars on a wide screen)
+      KEEP_ASPECT_RATIO: 1
+
+controls:
+  b1: Button 1
+  b2: Button 2
+  b3: Button 3
+  b4: Button 4
+  b5: Button 5
+  b6: Button 6

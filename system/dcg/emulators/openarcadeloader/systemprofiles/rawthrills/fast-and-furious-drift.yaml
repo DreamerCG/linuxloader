@@ -1,0 +1,154 @@
+# The Fast and the Furious Drift (Raw Thrills, 2007) - template, override values in
+# userprofiles/rawthrills/fast-and-furious-drift.yaml.
+system: rawthrills
+name: The Fast and the Furious Drift
+
+# Direct3D 8 game (sdaemon.exe) reading its JAMMA USB board itself: the payload (started
+# through wal-loader) hands the game's report parser the board's reports built from the
+# virtual sticks (payload sdaemon.rs). Force feedback: the wheel motor force the game sends to
+# its parallel port, played on player 1's wheel (constant force) or gamepad (rumble).
+env:
+  WAL_RAWTHRILLS_GAME: drift
+  # Screen size 640x480 (the dump's data says 1280x720, its menus are drawn for 640x480 in the
+  # corner and the 3D scene over the whole picture): width / height at 0x56fc10.
+  WAL_PATCHES: "0x16fc10:80020000E0010000"
+  # The gear lever in 1st at each race's start ("0": in neutral as on the cabinet, for a real
+  # H shifter whose released gears are neutral).
+  WAL_RAWTHRILLS_FIRST_GEAR: "1"
+  # Physics force feedback (off: the game's own force alone, a centring of the wheel).
+  WAL_RAWTHRILLS_FFB_PHYSICS: "0"
+  WAL_RAWTHRILLS_FFB_PHYSICS_STEERING: "100"
+  WAL_RAWTHRILLS_FFB_PHYSICS_DRIFT: "100"
+  WAL_RAWTHRILLS_FFB_PHYSICS_ROAD: "100"
+  WAL_RAWTHRILLS_FFB_PHYSICS_ENGINE: "100"
+  WAL_RAWTHRILLS_FFB_PHYSICS_KERBS: "100"
+  WAL_RAWTHRILLS_FFB_PHYSICS_IMPACTS: "100"
+  WAL_RAWTHRILLS_FFB_PHYSICS_GAME: "100"
+  # The board's lamps (network outputs), in its Lamp Test's order.
+  WAL_OUTPUTS_LAMPS: "0:LampView1,1:LampView2,2:LampView3,3:LampStart,4:LampTunes"
+
+options:
+  - title: Controls
+    options:
+      - key: WAL_RAWTHRILLS_FIRST_GEAR
+        label: Start the race in first gear
+        kind: bool
+        description: >-
+          The gear lever in 1st at the game's start and at each race's start (shift up / down
+          only). Off: in neutral at the start as on the cabinet, the 1st from shift up or a real
+          H shifter's gear 1 (all its gears released: neutral).
+  - title: Force feedback
+    options:
+      - key: WAL_RAWTHRILLS_FFB_PHYSICS
+        label: Physics force feedback
+        kind: bool
+        description: >-
+          Forces read from the player's car added to the game's own centring: the steering's
+          weight by the speed, slides and counter-steer, the road, kerbs, the engine and gear
+          changes, boosts and nitro, knocks against cars, walls and the track's objects. In the
+          player's race only. Off: the game's own force alone.
+      - key: WAL_RAWTHRILLS_FFB_PHYSICS_STEERING
+        label: "Physics: steering weight"
+        kind: number
+        min: 0
+        max: 200
+        description: >-
+          The steering's weight (a spring and a damper growing with the speed), in percent.
+      - key: WAL_RAWTHRILLS_FFB_PHYSICS_DRIFT
+        label: "Physics: slides"
+        kind: number
+        min: 0
+        max: 200
+        description: >-
+          A slide drawing the wheel towards the counter-steer, in percent.
+      - key: WAL_RAWTHRILLS_FFB_PHYSICS_ROAD
+        label: "Physics: road"
+        kind: number
+        min: 0
+        max: 200
+        description: >-
+          The ground: the asphalt's grain, grass and dirt, in percent.
+      - key: WAL_RAWTHRILLS_FFB_PHYSICS_ENGINE
+        label: "Physics: engine"
+        kind: number
+        min: 0
+        max: 200
+        description: >-
+          The engine's revs, the rev limiter, gear changes, boosts and nitro, in percent.
+      - key: WAL_RAWTHRILLS_FFB_PHYSICS_KERBS
+        label: "Physics: kerbs"
+        kind: number
+        min: 0
+        max: 200
+        description: >-
+          Kerbs, bumps and landings, in percent.
+      - key: WAL_RAWTHRILLS_FFB_PHYSICS_IMPACTS
+        label: "Physics: impacts"
+        kind: number
+        min: 0
+        max: 200
+        description: >-
+          Knocks against cars, walls and the track's objects, in percent.
+      - key: WAL_RAWTHRILLS_FFB_PHYSICS_GAME
+        label: "Physics: game's force"
+        kind: number
+        min: 0
+        max: 200
+        description: >-
+          The game's own centring force, in percent.
+
+# The car: wheel = lx, gas = accel, BRAKE (a switch) = b3 or the brake pedal past a third of
+# its travel, START = start, buttons 1 / 2 / 3 = b1 / b7 / b8, MUSIC = b2, bill acceptor = b4, gear lever (manual transmission,
+# 4 positions, 6 with the game's -6speed argument): shift down / up = b5 / b6 (a real H
+# shifter: native gear1..gear4), volume up / down (test menu navigation) = up / down, player
+# 2's coin = coin 2. The cabinet's keypad is the PC's numeric keypad (NumLock on; * = . or *,
+# # = + or Enter).
+native_map:
+  b7: button2
+  b8: button3
+
+input:
+  # steering must not press the d-pad
+  stick_as_dpad: false
+  # Left stick wheel, R2 gas, L2 or A brake, X / d-pad left / d-pad right buttons 1 / 2 / 3,
+  # Y music, B bill, L1 / R1 shift down / up, d-pad up / down volume up / down.
+  gamepad:
+    r2: accel
+    l2: brake
+    l1: b5
+    r1: b6
+    a: b3
+    b: b4
+    dpleft: b7
+    dpright: b8
+  # keyboard steering and gas: full in 0.5 s (the brake is a button: Down = b3)
+  keyboard_ramp_ms: 500
+  # Keyboard (player 1): Left / Right wheel, Up gas, Down brake (b3), Ctrl / X / V buttons
+  # 1 / 2 / 3, Alt music, C bill, Left Shift / Z shift down / up (Left Shift / W on AZERTY),
+  # Page Up / Page Down volume up / down, 1 start, 5 coin, 6 coin 2.
+  keyboard:
+    p1:
+      KEY_LEFT: -lx
+      KEY_RIGHT: lx
+      KEY_UP: accel
+      KEY_DOWN: b3
+      KEY_PAGEUP: up
+      KEY_PAGEDOWN: down
+
+# Control names (the GUI's mapping rows).
+controls:
+  up: Volume up
+  down: Volume down
+  left: none
+  right: none
+  lx: Wheel
+  accel: Gas
+  brake: Brake
+  b1: Button 1
+  b7: Button 2
+  b8: Button 3
+  b2: Music
+  b3: Brake (button)
+  b4: Bill
+  b5: Shift down
+  b6: Shift up

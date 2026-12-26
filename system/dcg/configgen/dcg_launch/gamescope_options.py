@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import logging
+import os
 import re
 import shlex
-from collections.abc import Mapping
+import sys
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 
 _logger = logging.getLogger(__name__)
@@ -52,6 +54,116 @@ def wal_game_id(rom: Path) -> str:
     elif rom.suffix.casefold() == ".windowsloader":
         return rom.stem
     return rom.stem
+
+
+def open_arcade_game_id(rom: Path) -> tuple[str, bool]:
+    """Return the marker ID and whether it identifies a Linux game."""
+    suffixes = {".windowsloader", ".linuxloader"}
+    if rom.is_dir():
+        markers = sorted(
+            (path for path in rom.iterdir() if path.is_file() and path.suffix.casefold() in suffixes),
+            key=lambda path: path.name.casefold(),
+        )
+        if len(markers) > 1:
+            raise ValueError(f"Multiple arcade loader markers in {rom}: {[path.name for path in markers]}")
+        if markers:
+            return markers[0].stem, markers[0].suffix.casefold() == ".linuxloader"
+    return rom.stem, rom.suffix.casefold() == ".linuxloader"
+
+
+def open_arcade_gamescope(
+    config: object,
+    rom: Path,
+    system: str,
+    loader_dir: Path,
+    resolution: Mapping[str, str | int],
+    controllers: Iterable[object] = (),
+) -> dict[str, object]:
+    """Build the ES profile layer without replacing the game's Gamescope defaults."""
+    game_id, linux = open_arcade_game_id(rom)
+    profile_name, profile = gamescope_profile_details(
+        loader_dir, "linuxloader" if linux else system, game_id,
+    )
+    has_gamescope = bool(profile and profile[0])
+    profile_args = profile[1] if profile else []
+    backend = str(_get_value(config, "gamescope_backend") or "").lower()
+    wayland = bool(os.environ.get("WAYLAND_DISPLAY")) or os.environ.get(
+        "XDG_SESSION_TYPE", ""
+    ).lower() == "wayland"
+    force_sdl = backend in ("", "auto") and wayland and has_gamescope
+    switches = {"gamescope_hdr", "gamescope_hdr_itm_enabled"}
+    keys = getattr(config, "keys")()
+
+    def option_set(key: str) -> bool:
+        value = str(_get_value(config, key) or "")
+        return bool(value) and not (key in switches and value == "0")
+
+    gamescope = _get_value(config, "gamescope")
+    if gamescope != "0" and (
+        force_sdl or any(
+            key.startswith("gamescope_") and option_set(key)
+            and not (key == "gamescope_backend" and backend == "auto")
+            for key in keys
+        )
+    ):
+        gamescope = "1"
+
+    result: dict[str, object] = {}
+    if gamescope in ("0", "1"):
+        result["enabled"] = gamescope == "1"
+    if gamescope == "1":
+        nested = _get_value(config, "gamescope_nested_resolution")
+        if nested:
+            width, separator, height = str(nested).partition("x")
+            if not separator:
+                raise ValueError(f"Invalid Gamescope nested resolution: {nested}")
+            result["width"], result["height"] = int(width), int(height)
+        effective_backend = "sdl" if force_sdl else backend
+        args_options_set = any(
+            key.startswith("gamescope_") and key != "gamescope_backend" and option_set(key)
+            for key in getattr(config, "keys")()
+        )
+        if effective_backend in ("sdl", "drm") or args_options_set:
+            args = ["--backend", effective_backend] if effective_backend in ("sdl", "drm") else []
+            args.extend(profile_args)
+            if args_options_set:
+                args.extend(gamescope_args(config, resolution, nested=False))
+            result["args"] = args
+    controller_descriptions = [
+        f"P{getattr(controller, 'player_number')}: "
+        f"{getattr(controller, 'real_name', '') or getattr(controller, 'name')}"
+        + (f" ({getattr(controller, 'device_path')})" if getattr(controller, "device_path") else "")
+        for controller in controllers
+    ]
+    gamescope_state = (
+        "disabled" if gamescope == "0"
+        else "enabled" if gamescope == "1"
+        else "profile defaults" if has_gamescope
+        else "not configured in profile"
+    )
+    effective_backend = "sdl" if force_sdl and gamescope != "0" else backend or "auto"
+    print(
+        "\n".join([
+            "=== Open Arcade Loader ===",
+            f"  Jeu                 : {rom.name} (ID: {game_id})",
+            f"  Profil WAL          : {profile_name or 'introuvable'}",
+            f"  Gamescope           : {gamescope_state} (backend: {effective_backend})",
+            f"  Arguments du profil : {profile_args}",
+            f"  Arguments ES        : {result.get('args', [])}",
+            f"  Contrôleurs reconnus ({len(controller_descriptions)}):",
+            *(
+                [f"    {controller}" for controller in controller_descriptions]
+                if controller_descriptions else ["    none"]
+            ),
+            "=== Open Arcade Loader ===",
+        ]),
+        file=sys.stderr,
+    )
+    _logger.info(
+        "Open Arcade Loader game=%s profile=%s gamescope=%s profile_args=%s",
+        game_id, profile_name, result, profile_args,
+    )
+    return result
 
 
 def gamescope_profile_details(

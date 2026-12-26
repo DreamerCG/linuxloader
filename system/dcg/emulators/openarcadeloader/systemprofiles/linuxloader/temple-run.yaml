@@ -1,0 +1,39 @@
+# Temple Run - template, override values in
+# userprofiles/linuxloader/temple-run.yaml.
+# Run by the Linux loader (panel game), its input and outputs through the launcher
+# (docs/LINUXLOADER-INTEGRATION.md).
+system: linuxloader
+name: Temple Run
+
+env:
+  # its portrait picture turned for a landscape screen (empty: as drawn, a turned monitor), the
+  # loader's bezel beside it
+  FBSD_ROTATE: ccw
+  FBSD_BEZEL: bezel.png
+
+linuxloader:
+  # a FreeBSD game: the Linux loader's FreeBSD runner starts it from its folder
+  command: ["{loader}/linuxloader_freebsd", "./tr"]
+  # (Windows: the Linux loader itself runs it)
+  windows_command: []
+  command_dir: "{game}"
+  library_path_first: ["{game}/lib"]
+  ini:
+    Display:
+      # its own shape kept (black bars on a wide screen)
+      KEEP_ASPECT_RATIO: 1
+
+input:
+  # the left stick is the cabinet's trackball: a little leans, a full push turns, jumps, slides
+  stick_as_dpad: false
+
+# (the game reads the virtual stick itself: no native_map)
+controls:
+  lx: Trackball (left / right)
+  ly: Trackball (up / down)
+  up: Up
+  down: Down
+  left: Left
+  right: Right
+  b1: Up (jump)
+  b5: Down (slide)

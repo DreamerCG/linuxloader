@@ -1,0 +1,25 @@
+# EZ Touch (IGS, 2005) - template, override values in
+# userprofiles/linuxloader/ez-touch.yaml.
+# Run by the Linux loader (panel game, 640x480), its input and outputs through the launcher
+# (docs/LINUXLOADER-INTEGRATION.md).
+system: linuxloader
+name: EZ Touch
+
+linuxloader:
+  # its own libraries first: lib/ (its uClibc stand-ins), libso/, runtime/, beside the ELF; not
+  # runtime/lib, the cabinet's uClibc root (its old libgcc_s and libz would replace the host's)
+  library_path_first: ["{game}/lib", "{game}/libso", "{game}/runtime", "{game}", "{game}/../lib", "{game}/../data/so"]
+  ini:
+    Display:
+      # its Geode's picture, SDL 1.2's full screen scaling it (a window would stay at its size)
+      FULLSCREEN: 1
+      # its own shape kept (black bars on a wide screen)
+      KEEP_ASPECT_RATIO: 1
+
+controls:
+  b1: Button 1
+  b2: Button 2
+  b3: Button 3
+  b4: Button 4
+  b5: Button 5
+  b6: Button 6

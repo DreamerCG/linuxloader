@@ -1,0 +1,29 @@
+# New Super Mario Bros. Wii Coin World (Capcom, Taito Type X2 medal game) - template, override
+# values in userprofiles/typex/new-super-mario-bros-wii-coin-world.yaml.
+system: typex
+name: New Super Mario Bros. Wii Coin World
+
+# Direct3D 9 (MT Framework), 4 satellites (stations), one per player.
+# Backup SRAM: TxedLap.dll is answered by the payload (WindowsLoader/txe001-sram.bin).
+# JVS on COM2 is only a watchdog. XAudio2 2.7 comes from the shared prefix (xact).
+
+env:
+  # Its config.ini asks for a 1920x1080 fullscreen device: refused on a screen without that mode
+  # (Batocera at 1600x1200), the game quit. A windowed 1920x1080 device (that mode also added to
+  # the display modes) in a screen-sized borderless window, 16:9 kept.
+  WAL_D3D9_WINDOWED_SIZE: 1920x1080
+  WAL_D3D9_ASPECT: "16:9"
+  WAL_WINDOW_POPUP: "1"
+  WAL_WINDOW_SIZE: screen
+  # Medal I/O board: switches, medal selectors, hoppers, lamps of the 4 satellites.
+  # Player N: coin = a medal, b1 BET, start START, b2 payout, test (F2) satellite menu
+  # (joystick to select, BET/START to enter), service (F1) cancel/error reset.
+  WAL_TYPEX_MEDAL_PORT: COM1
+
+# Control names (the GUI's mapping rows).
+controls:
+  coin: Medal
+  b1: Bet
+  b2: Payout
+  service: Cancel / error reset
+  test: Satellite menu

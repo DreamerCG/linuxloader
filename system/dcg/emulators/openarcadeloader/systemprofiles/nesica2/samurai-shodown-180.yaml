@@ -1,0 +1,52 @@
+# Samurai Shodown 1.80.00 (SNK, NESiCAxLive 2, 64-bit Unreal Engine 4) - template, override
+# values in userprofiles/nesica2/samurai-shodown-180.yaml.
+system: nesica2
+name: Samurai Shodown (1.80.00)
+
+# The real executable is started directly (game.exe is Unreal's launcher stub). The game loads
+# NxL2Core.dll at run time from its Unreal plugin folder: the payload's x86_64 build goes there.
+# Its NESYS client is the game's own NxL2NESYSLib.dll (served by the payload's NESYS pipe).
+payload_install: [Onion/Plugins/NxL2CorePlugin/NxL2Core.dll]
+
+env:
+  # Offline NESYS: the service answers but reports the network down (NW_ERROR), as other
+  # loaders run it. Online, the game reads its card object storage (character data, type 442)
+  # before every fight and waits forever on "loading..." for a reply format we do not know.
+  WAL_NESICA_NESYS_OFFLINE: "1"
+  # Online only: the certificate's server list (`ms`, `ss`, and `s3`: NxL2NESYSLib.dll crashed
+  # without it).
+  WAL_NESICA_NESYS_HOST: card_id=7020392010281502,ms=127.0.0.1,ss=127.0.0.1,s3=127.0.0.1
+  # the common free play option: the system settings' coins per credit 0 (the test menu's
+  # FREE PLAY)
+  WAL_NXL2_FREEPLAY: CoinCreditCoin=0
+
+options:
+  - title: Game
+    options:
+      - key: WAL_FREEPLAY
+        label: Free play
+        kind: bool
+        description: >-
+          Games start without coins (the test menu's FREE PLAY). Off: the game's own coin
+          setting. Batocera: FREE PLAY in the game's advanced settings.
+
+# Gamepad: the console layout, X = A (light slash), Y = B (medium slash), B = C (heavy
+# slash), A = D (kick). Top row 3 (r1: R1 in the modern and classic layouts) = light +
+# medium slash; bottom row 3 (r2: R2 modern, L1 classic) = kick + heavy slash; top row 4
+# (l1) unused.
+input:
+  gamepad:
+    x: b1
+    y: b2
+    b: b3
+    a: b4
+    r1: b1, b2
+    r2: b4, b3
+    l1: none
+
+# Control names (the GUI's mapping rows).
+controls:
+  b1: A (Light Slash)
+  b2: B (Medium Slash)
+  b3: C (Heavy Slash)
+  b4: D (Kick)

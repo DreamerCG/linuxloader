@@ -1,0 +1,33 @@
+# Sea Wolf: The Next Mission - template, override values in
+# userprofiles/linuxloader/seawolf.yaml.
+# Run by the Linux loader (a periscope and two fire buttons), its input and outputs through the
+# launcher (docs/LINUXLOADER-INTEGRATION.md).
+system: linuxloader
+name: "Sea Wolf: The Next Mission"
+
+linuxloader:
+  # a FreeBSD game: the Linux loader's FreeBSD runner starts it from its folder
+  command: ["{loader}/linuxloader_freebsd", "./seawolf"]
+  # (Windows: the Linux loader itself runs it)
+  windows_command: []
+  command_dir: "{game}"
+  library_path_first: ["{game}/lib"]
+  ini:
+    Display:
+      # its own shape kept (black bars on a wide screen)
+      KEEP_ASPECT_RATIO: 1
+
+input:
+  # the left stick picks one of the periscope's five positions, left and right step it
+  stick_as_dpad: false
+
+# (the game reads the virtual stick itself: no native_map)
+controls:
+  lx: Periscope
+  left: Periscope left
+  right: Periscope right
+  up: none
+  down: none
+  start: Fire (left), start
+  b1: Fire (left)
+  b2: Fire (right)

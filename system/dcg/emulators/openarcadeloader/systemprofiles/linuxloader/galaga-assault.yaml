@@ -1,0 +1,24 @@
+# Galaga Assault (Raw Thrills, 2017) - template, override values in
+# userprofiles/linuxloader/galaga-assault.yaml.
+# Run by the Linux loader (panel game: a joystick and a fire button, one player, 1920x1080),
+# its input and outputs through the launcher (docs/LINUXLOADER-INTEGRATION.md).
+system: linuxloader
+name: Galaga Assault
+
+env:
+  # a wide picture stretched over a 4:3 screen (1: letterboxed; Batocera's KEEP ASPECT RATIO)
+  WAL_KEEP_ASPECT_RATIO: "0"
+
+linuxloader:
+  ini:
+    Display:
+      # a wide picture: stretched over a 4:3 screen unless KEEP ASPECT RATIO is on
+      KEEP_ASPECT_RATIO: "{WAL_KEEP_ASPECT_RATIO}"
+
+controls:
+  b1: Fire / start
+  start: Fire / start
+  up: Up
+  down: Down
+  left: Left
+  right: Right

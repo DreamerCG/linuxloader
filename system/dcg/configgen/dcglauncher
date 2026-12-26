@@ -26,9 +26,9 @@ from importlib import import_module
 CUSTOM_GENERATORS = {
     'wine-dcg': ('generators.wine.wineGenerator', 'WineGenerator'),
     'linuxloader-dcg': ('generators.linuxloader.linuxloaderGenerator', 'LinuxloaderGenerator'),
-    'windows-arcade-loader': (
-        'generators.windows-arcade-loader.windowsArcadeLoaderGenerator',
-        'WindowsArcadeLoaderGenerator',
+    'openarcadeloader': (
+        'generators.openarcadeloader.openArcadeLoaderGenerator',
+        'OpenArcadeLoaderGenerator',
     ),
 }
 
@@ -36,7 +36,10 @@ CUSTOM_GENERATORS = {
 CUSTOM_EMULATORS = frozenset(CUSTOM_GENERATORS)
 
 # Renommages appliques sur toutes les versions de Batocera.
-EMULATOR_RENAMES = {'linuxloader': 'linuxloader-dcg'}
+EMULATOR_RENAMES = {
+    'linuxloader': 'linuxloader-dcg',
+    'windows-arcade-loader': 'openarcadeloader',
+}
 
 # Batocera >= 44 uniquement : 'wine' passe par notre WineGenerator pour ces
 # systemes. Les autres (dont 'windows') gardent le wine natif de Batocera.
@@ -60,9 +63,9 @@ DCG_WINE_SYSTEMS = {
 NATIVE_GENERATORS = {
     'wine-dcg': ('generators.wine.wineGenerator', 'WineGenerator'),
     'linuxloader-dcg': ('generators.linuxloader.linuxloaderGenerator', 'LinuxloaderGenerator'),
-    'windows-arcade-loader': (
-        'generators.windows-arcade-loader.windowsArcadeLoaderGenerator',
-        'WindowsArcadeLoaderGenerator',
+    'openarcadeloader': (
+        'generators.openarcadeloader.openArcadeLoaderGenerator',
+        'OpenArcadeLoaderGenerator',
     ),
 }
 
@@ -119,6 +122,8 @@ def detect_batocera_version() -> int | None:
 
 def rename_emulator() -> str | None:
     """Applique EMULATOR_RENAMES a -emulator et renvoie le nom final."""
+    if get_arg("-core") == "windows-arcade-loader":
+        set_arg("-core", "openarcadeloader")
     emulator = get_arg("-emulator")
     if emulator in EMULATOR_RENAMES:
         new_name = EMULATOR_RENAMES[emulator]

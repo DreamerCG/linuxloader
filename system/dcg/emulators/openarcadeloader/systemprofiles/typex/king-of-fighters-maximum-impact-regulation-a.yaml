@@ -1,0 +1,49 @@
+# The King of Fighters Maximum Impact Regulation A (SNK, Taito Type X2) -
+# template, override values in
+# userprofiles/typex/king-of-fighters-maximum-impact-regulation-a.yaml.
+system: typex
+name: King of Fighters Maximum Impact Regulation A
+
+# 6 buttons (b1-b6 -> btn1-b6, default mapping). Found with the keyboard in a match (user):
+# b1 light punch, b2 strong punch, b4 light kick, b5 strong kick.
+# Gamepad as the other KOF games: X light punch, Y strong punch, A light kick, B strong kick.
+input:
+  gamepad:
+    x: b1
+    y: b2
+    a: b4
+    b: b5
+# The dump's dinput8.dll is Microsoft's: use the system's. The dump also ships Wine
+# 10.16's own d3d8/d3d9/ddraw/wined3d: hidden on both systems (under Wine they load from
+# the game dir as "builtin" and bind the runner's ddraw to the old wined3d; on Windows
+# their intro movie stayed black).
+hide: [dinput8.dll, d3d8.dll, d3d9.dll, ddraw.dll, wined3d.dll]
+
+env:
+  # KOF Maximum Impact Regulation A patch (CRC 0x1782f027).
+  # 0x1D6D7E, 0x1DB9E2, 0x1DC963, 0x1DCCEE, 0x1DD369: crash at the fight start. These
+  # drawing functions save the RenderWare render states 10, 11 and 9 (texture filter) and
+  # restore them, but the restore of 9 passes the saved value's address (lea) instead of
+  # the value: RwRenderStateSet indexes its filter table with that stack address, read out
+  # of bounds under Wine (thread stack higher than Windows'). lea -> mov.
+  WAL_PATCHES: "0x447C:B80008009090,0x1D6D7E:8B,0x1DB9E2:8B,0x1DC963:8B,0x1DCCEE:8B,0x1DD369:8B"
+  # The intro movies (CRI Sofdec) are a DirectDraw YUY2 flipping overlay: no overlay on
+  # Windows' DirectDraw (the game hung at its intro), GE-Proton's emulation needed wined3d
+  # and hung with two swap chains on the game's window. Emulated by the payload, drawn in a
+  # window of its own over the game's (ddraw_overlay.rs).
+  WAL_DDRAW_OVERLAY: "1"
+
+# No back buffer override: the game renders natively at 640x480 (it requests a
+# 640x480 back buffer and lays out its scene for it). Forcing 1280x800 put the
+# 640x480 scene in the top-left quarter of the buffer (small image, movie black).
+# Wine's desktop follows the 640x480 back buffer and the WM stretches the
+# fullscreen window to the monitor.
+
+# Control names (the GUI's mapping rows).
+controls:
+  b1: Light Punch
+  b2: Strong Punch
+  b3: Button 3
+  b4: Light Kick
+  b5: Strong Kick
+  b6: Button 6
