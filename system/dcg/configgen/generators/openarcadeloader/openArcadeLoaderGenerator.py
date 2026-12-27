@@ -12,7 +12,7 @@ from configgen.controller import Controller, generate_sdl_game_controller_config
 from configgen.input import Input
 from configgen.generators.Generator import Generator
 from dcg_launch.gamescope_links import ensure_gamescope_links
-from dcg_launch.gamescope_options import ensure_open_arcade_linux_marker, open_arcade_gamescope
+from dcg_launch.gamescope_options import open_arcade_gamescope
 
 if TYPE_CHECKING:
     from configgen.types import HotkeysContext
@@ -144,7 +144,6 @@ class OpenArcadeLoaderGenerator(Generator):
             )
 
         ensure_gamescope_links()
-        ensure_open_arcade_linux_marker(Path(rom))
         mkdir_if_not_exists(WAL_CONFIG)
         self._guns_borders_internal = bool(getattr(system.config, 'use_guns', False))
 
