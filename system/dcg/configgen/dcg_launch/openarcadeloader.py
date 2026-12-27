@@ -13,7 +13,7 @@ from batocera_launch.emulator import Emulator
 from batocera_launch.paths import SYSTEM_ES_DIR, USER_ES_DIR, configure_emulator
 from batocera_launch.types import HotkeysContext
 from dcg_launch.gamescope_links import ensure_gamescope_links
-from dcg_launch.gamescope_options import open_arcade_gamescope
+from dcg_launch.gamescope_options import ensure_open_arcade_linux_marker, open_arcade_gamescope
 
 WAL_DIR: Final = Path("/userdata/system/dcg/emulators/openarcadeloader")
 WAL_CONFIG: Final = CONFIGS / "openarcadeloader"
@@ -100,6 +100,7 @@ class OpenArcadeLoader(Emulator):
             )
 
         ensure_gamescope_links()
+        ensure_open_arcade_linux_marker(self.rom)
         WAL_CONFIG.mkdir(parents=True, exist_ok=True)
         top: dict[str, object] = {}
         input_keys: dict[str, object] = {"exit_combo": []}

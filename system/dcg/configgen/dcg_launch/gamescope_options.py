@@ -71,6 +71,34 @@ def open_arcade_game_id(rom: Path) -> tuple[str, bool]:
     return rom.stem, rom.suffix.casefold() == ".linuxloader"
 
 
+def ensure_open_arcade_linux_marker(rom: Path) -> None:
+    """Create the default Linux marker for a game directory with no loader marker."""
+    if not rom.is_dir():
+        return
+    suffixes = {".windowsloader", ".linuxloader"}
+    markers = [
+        path for path in rom.iterdir()
+        if path.is_file() and path.suffix.casefold() in suffixes
+    ]
+    if any(path.suffix.casefold() == ".windowsloader" for path in markers):
+        return
+
+    game_id = re.sub(r"[^a-z0-9]+", "-", rom.name.casefold()).strip("-") or rom.name
+    marker = rom / f"{game_id}.linuxloader"
+    legacy_marker = rom / f"{rom.name}.linuxloader"
+    if markers:
+        if (
+            len(markers) == 1
+            and markers[0] == legacy_marker
+            and markers[0].read_text(encoding="utf-8") == "game"
+            and legacy_marker != marker
+            and not marker.exists()
+        ):
+            legacy_marker.rename(marker)
+        return
+    marker.write_text("game", encoding="utf-8")
+
+
 def open_arcade_gamescope(
     config: object,
     rom: Path,
