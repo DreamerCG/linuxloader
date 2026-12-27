@@ -1,11 +1,13 @@
 #!/bin/bash
-# dcg_arcade_update : au démarrage, compare la version locale à celle du dépôt
-# et relance install.sh si une version plus récente existe.
+# dcg_arcade_update : au démarrage, compare les versions DCG et Open Arcade Loader
+# aux dépôts et installe leurs nouvelles releases.
 
 REPO_RAW="https://raw.githubusercontent.com/DreamerCG/linuxloader/main"
 VERSION_FILE="/userdata/system/dcg/VERSION"
 LOG="/userdata/system/logs/dcg_arcade_update.log"
 LINUXLOADER_DIR="/userdata/system/dcg/emulators/linuxloader"
+OPEN_WAL_REPO="openarcadeloader/openarcadeloader"
+OPEN_WAL_DIR="/userdata/system/dcg/emulators/openarcadeloader"
 OPEN_WAL_DESKTOP_SOURCE="/userdata/system/tools/openarcadeloader.desktop"
 OPEN_WAL_DESKTOP_DEST="/usr/share/applications/openarcadeloader.desktop"
 
@@ -89,23 +91,246 @@ check_update() {
     fi
 }
 
+replace_release_tree() {
+    local source="$1" destination="$2" staging_root="$3"
+    local name staging previous
+    name="$(basename "$destination")"
+    staging="$staging_root/$name.new"
+    previous="$staging_root/$name.previous"
+    cp -a "$source" "$staging" || return 1
+    if [ -e "$destination" ] || [ -L "$destination" ]; then
+        mv "$destination" "$previous" || return 1
+    fi
+    if mv "$staging" "$destination"; then
+        rm -rf "$previous"
+        return 0
+    fi
+    if [ -e "$previous" ] || [ -L "$previous" ]; then
+        mv "$previous" "$destination" || log "ÉCHEC de la restauration de $destination"
+    fi
+    return 1
+}
+
+install_release_file() {
+    local source="$1" destination="$2" staging_root="$3"
+    local staging
+    staging="$staging_root/$(basename "$destination").new"
+    cp -p "$source" "$staging" || return 1
+    mv -f "$staging" "$destination"
+}
+
+enable_openarcadeloader_runner_install() {
+    local config="$OPEN_WAL_DIR/launcher.yaml" staging
+    staging="$(mktemp "$OPEN_WAL_DIR/.launcher.yaml.XXXXXX")" || return 1
+    if ! cp -p "$config" "$staging"; then
+        rm -f "$staging"
+        return 1
+    fi
+    if grep -qE '^runner_install[[:space:]]*:' "$staging"; then
+        if ! sed -i 's/^runner_install[[:space:]]*:.*/runner_install: true/' "$staging"; then
+            rm -f "$staging"
+            return 1
+        fi
+    elif ! printf '\nrunner_install: true\n' >> "$staging"; then
+        rm -f "$staging"
+        return 1
+    fi
+    if cmp -s "$config" "$staging"; then
+        rm -f "$staging"
+        return 0
+    fi
+    if ! mv -f "$staging" "$config"; then
+        rm -f "$staging"
+        return 1
+    fi
+    log "runner_install activé dans launcher.yaml"
+}
+
+check_openarcadeloader_update() (
+    local release_json latest local_v update_dir archive checksum_file
+    local expected_checksum checksum_name actual_checksum extracted release_dir release_v
+    local tree file
+    if [ -f "$OPEN_WAL_DIR/launcher.yaml" ] \
+        && ! enable_openarcadeloader_runner_install; then
+        log "impossible d’activer runner_install dans launcher.yaml"
+        return 1
+    fi
+
+    release_json="$(curl -fsSL --connect-timeout 10 --max-time 30 \
+        "https://api.github.com/repos/$OPEN_WAL_REPO/releases/latest")" || {
+        log "API GitHub Open Arcade Loader injoignable"
+        return 1
+    }
+    latest="$(printf '%s\n' "$release_json" | python3 -c \
+        'import json, sys; print(json.load(sys.stdin)["tag_name"])')" || {
+        log "réponse GitHub Open Arcade Loader invalide"
+        return 1
+    }
+    case "$latest" in
+        ""|*[!A-Za-z0-9._-]*)
+            log "tag de release Open Arcade Loader invalide : $latest"
+            return 1
+            ;;
+    esac
+
+    local_v=""
+    [ -f "$OPEN_WAL_DIR/VERSION" ] \
+        && local_v="$(tr -d '[:space:]' < "$OPEN_WAL_DIR/VERSION")"
+    local_v="${local_v:-0}"
+    log "Open Arcade Loader locale=$local_v distante=$latest"
+    if ! version_gt "$latest" "$local_v"; then
+        log "Open Arcade Loader déjà à jour"
+        return 0
+    fi
+
+    mkdir -p "$(dirname "$OPEN_WAL_DIR")" || {
+        log "création du dossier parent Open Arcade Loader impossible"
+        return 1
+    }
+    update_dir="$(mktemp -d "$(dirname "$OPEN_WAL_DIR")/.dcg-openarcadeloader-update.XXXXXX")" || {
+        log "impossible de créer le dossier temporaire Open Arcade Loader"
+        return 1
+    }
+    trap 'rm -rf "$update_dir"' EXIT
+    archive="$update_dir/open-arcade-loader.tar.gz"
+    checksum_file="$archive.sha256"
+    if ! curl -fsSL --retry 3 --connect-timeout 20 --max-time 600 \
+        "https://github.com/$OPEN_WAL_REPO/releases/download/$latest/open-arcade-loader.tar.gz" \
+        -o "$archive"; then
+        log "téléchargement de Open Arcade Loader $latest impossible"
+        return 1
+    fi
+    if ! curl -fsSL --retry 3 --connect-timeout 20 --max-time 60 \
+        "https://github.com/$OPEN_WAL_REPO/releases/download/$latest/open-arcade-loader.tar.gz.sha256" \
+        -o "$checksum_file"; then
+        log "téléchargement de la somme SHA-256 Open Arcade Loader impossible"
+        return 1
+    fi
+    read -r expected_checksum checksum_name < "$checksum_file"
+    case "$expected_checksum" in
+        ""|*[!A-Fa-f0-9]*)
+            log "somme SHA-256 Open Arcade Loader invalide"
+            return 1
+            ;;
+    esac
+    if [ "${#expected_checksum}" -ne 64 ] || [ "$checksum_name" != "open-arcade-loader.tar.gz" ]; then
+        log "fichier de somme SHA-256 Open Arcade Loader inattendu"
+        return 1
+    fi
+    actual_checksum="$(sha256sum "$archive" | awk '{print $1}')" || {
+        log "calcul de la somme SHA-256 Open Arcade Loader impossible"
+        return 1
+    }
+    if [ "$actual_checksum" != "$expected_checksum" ]; then
+        log "somme SHA-256 incorrecte pour Open Arcade Loader $latest"
+        return 1
+    fi
+
+    if ! tar -tzf "$archive" > "$update_dir/archive.list"; then
+        log "archive Open Arcade Loader corrompue"
+        return 1
+    fi
+    if ! awk '
+        {
+            path = $0
+            sub(/^\.\//, "", path)
+            if (path !~ /^openarcadeloader(\/|$)/ ||
+                path ~ /^\// || path ~ /(^|\/)\.\.(\/|$)/) invalid = 1
+        }
+        END { if (NR == 0 || invalid) exit 1 }
+    ' "$update_dir/archive.list"; then
+        log "chemin inattendu dans l’archive Open Arcade Loader"
+        return 1
+    fi
+    extracted="$update_dir/extracted"
+    mkdir -p "$extracted" || {
+        log "création du dossier d’extraction Open Arcade Loader impossible"
+        return 1
+    }
+    if ! tar -xzf "$archive" -C "$extracted"; then
+        log "extraction de Open Arcade Loader $latest impossible"
+        return 1
+    fi
+    release_dir="$extracted/openarcadeloader"
+    for file in arcade-loader arcade-loader-gui squashfs-mount icon.png launcher.yaml VERSION \
+        linuxloader/linuxloader linuxloader/linuxloader64; do
+        if [ ! -f "$release_dir/$file" ]; then
+            log "fichier manquant dans Open Arcade Loader $latest : $file"
+            return 1
+        fi
+    done
+    for tree in payloads systemprofiles linuxloader; do
+        if [ ! -d "$release_dir/$tree" ]; then
+            log "dossier manquant dans Open Arcade Loader $latest : $tree"
+            return 1
+        fi
+    done
+    release_v="$(tr -d '[:space:]' < "$release_dir/VERSION")"
+    if [ "$release_v" != "$latest" ]; then
+        log "version interne Open Arcade Loader ($release_v) différente du tag ($latest)"
+        return 1
+    fi
+
+    mkdir -p "$OPEN_WAL_DIR" || {
+        log "création du dossier Open Arcade Loader impossible"
+        return 1
+    }
+    for tree in payloads systemprofiles linuxloader; do
+        if ! replace_release_tree "$release_dir/$tree" "$OPEN_WAL_DIR/$tree" "$update_dir"; then
+            log "installation du dossier Open Arcade Loader impossible : $tree"
+            return 1
+        fi
+    done
+    for file in arcade-loader arcade-loader-gui squashfs-mount icon.png; do
+        if ! install_release_file "$release_dir/$file" "$OPEN_WAL_DIR/$file" "$update_dir"; then
+            log "installation du fichier Open Arcade Loader impossible : $file"
+            return 1
+        fi
+    done
+    if [ ! -e "$OPEN_WAL_DIR/launcher.yaml" ] \
+        && ! install_release_file "$release_dir/launcher.yaml" "$OPEN_WAL_DIR/launcher.yaml" "$update_dir"; then
+        log "installation de launcher.yaml impossible"
+        return 1
+    fi
+    if ! enable_openarcadeloader_runner_install; then
+        log "impossible d’activer runner_install dans launcher.yaml"
+        return 1
+    fi
+    for file in arcade-loader arcade-loader-gui squashfs-mount \
+        linuxloader/linuxloader linuxloader/linuxloader64; do
+        chmod +x "$OPEN_WAL_DIR/$file" || {
+            log "permissions d’exécution impossibles pour $file"
+            return 1
+        }
+    done
+    if ! install_release_file "$release_dir/VERSION" "$OPEN_WAL_DIR/VERSION" "$update_dir"; then
+        log "enregistrement de la version Open Arcade Loader impossible"
+        return 1
+    fi
+    log "Open Arcade Loader mis à jour vers $latest"
+)
+
 main() {
+    mkdir -p "$(dirname "$LOG")" || return 1
     case "$1" in
         start)
             install_arcade_loader_desktop "$OPEN_WAL_DESKTOP_SOURCE" "$OPEN_WAL_DESKTOP_DEST" "Open Arcade Loader"
             # En arrière-plan : ne bloque pas le boot.
-            ( fix_linuxloader_permissions; check_update ) >/dev/null 2>&1 &
+            ( fix_linuxloader_permissions; check_update; check_openarcadeloader_update ) >/dev/null 2>&1 &
             ;;
         scan)   fix_linuxloader_permissions ;;
         update)
             fix_linuxloader_permissions
-            check_update
+            local dcg_status=0 open_wal_status=0
+            check_update || dcg_status=$?
+            check_openarcadeloader_update || open_wal_status=$?
+            [ "$dcg_status" -eq 0 ] && [ "$open_wal_status" -eq 0 ]
             ;;
+        openarcadeloader) check_openarcadeloader_update ;;
         stop)   ;;
         status) cat "$VERSION_FILE" 2>/dev/null || echo "inconnue" ;;
-        *)      fix_linuxloader_permissions; check_update ;;
+        *)      fix_linuxloader_permissions; check_update; check_openarcadeloader_update ;;
     esac
 }
 
 main "$@"
-exit 0

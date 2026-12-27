@@ -1,6 +1,0 @@
-Id 0
-Ratio 1
-Textures 3
-AntiAliasing 2
-Width 1920
-Height 1080

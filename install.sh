@@ -151,6 +151,7 @@ while read -r f; do
     fi
 done < <(cd "$SRC" && find system -type f \
     ! -path 'system/dcg/emulators/windows-arcade-loader/*' \
+    ! -path 'system/dcg/emulators/openarcadeloader/*' \
     ! -path 'system/dcg/configgen/generators/windows-arcade-loader/*' \
     ! -path 'system/dcg/configgen/dcg_launch/windows_arcade_loader.py' \
     ! -path 'system/tools/windows-arcade-loader.desktop' \
@@ -166,12 +167,27 @@ step "Copie des fichiers vers $DEST/system"
 mkdir -p "$DEST/system"
 tar -C "$SRC/system" \
     --exclude='./dcg/emulators/windows-arcade-loader' \
+    --exclude='./dcg/emulators/openarcadeloader' \
     --exclude='./dcg/configgen/generators/windows-arcade-loader' \
     --exclude='./dcg/configgen/dcg_launch/windows_arcade_loader.py' \
     --exclude='./tools/windows-arcade-loader.desktop' \
     --exclude='./configs/emulationstation/es_features_windowsarcadeloader.cfg' \
     -cf - . | tar -C "$DEST/system" -xpf - \
     || fail "copie des fichiers impossible"
+mkdir -p "$INSTALLED_OPEN_PREFIX_DIR" || fail "création du dossier des préfixes impossible"
+for prefix in full dotnet11 dotnet48; do
+    archive="$OPEN_PREFIX_DIR/$prefix.tar.gz"
+    if [ -f "$archive" ]; then
+        cp -p "$archive" "$INSTALLED_OPEN_PREFIX_DIR/$prefix.tar.gz" \
+            || fail "copie du préfixe $prefix impossible"
+        if [ -f "$OPEN_PREFIX_DIR/$prefix.version" ]; then
+            cp -p "$OPEN_PREFIX_DIR/$prefix.version" "$INSTALLED_OPEN_PREFIX_DIR/$prefix.version" \
+                || fail "copie de la version du préfixe $prefix impossible"
+        fi
+    fi
+done
+bash "$SRC/system/services/dcg_arcade_update" openarcadeloader \
+    || fail "installation de la dernière release Open Arcade Loader impossible (voir /userdata/system/logs/dcg_arcade_update.log)"
 ok "Fichiers copiés"
 
 OLD_DESKTOP="/usr/share/applications/windows-arcade-loader.desktop"
@@ -265,8 +281,9 @@ if [ -d "$LL" ]; then
 fi
 OPEN_WAL="$DEST/system/dcg/emulators/openarcadeloader"
 if [ -d "$OPEN_WAL" ]; then
-    for f in arcade-loader arcade-loader-gui; do
-        [ -f "$OPEN_WAL/$f" ] && chmod +x "$OPEN_WAL/$f"
+    for f in arcade-loader arcade-loader-gui linuxloader/linuxloader linuxloader/linuxloader64; do
+        [ -f "$OPEN_WAL/$f" ] || fail "binaire Open Arcade Loader introuvable : $OPEN_WAL/$f"
+        chmod +x "$OPEN_WAL/$f" || fail "impossible d'appliquer les droits d'exécution à $OPEN_WAL/$f"
     done
 fi
 ok "Droits d'exécution appliqués"
