@@ -59,8 +59,15 @@ def wal_game_id(rom: Path) -> str:
     return rom.stem
 
 
-def open_arcade_marker(rom: Path) -> Path | None:
-    """Return the arcade loader marker when the ROM provides one."""
+def open_arcade_marker(rom: Path) -> tuple[Path | None, bool]:
+    """Inspect one marker for Gamescope; leave ambiguous markers to the loader."""
+    try:
+        source_dir = SQUASHFS_DIR / rom.relative_to(OVERLAYS_DIR)
+    except ValueError:
+        source_dir = rom
+    if source_dir.is_dir():
+        rom = source_dir
+
     suffixes = {".windowsloader", ".linuxloader"}
     if rom.is_dir():
         markers = sorted(
@@ -68,55 +75,15 @@ def open_arcade_marker(rom: Path) -> Path | None:
             key=lambda path: path.name.casefold(),
         )
         if len(markers) > 1:
-            raise ValueError(f"Multiple arcade loader markers in {rom}: {[path.name for path in markers]}")
-        return markers[0] if markers else None
+            _logger.warning(
+                "Multiple arcade loader markers in %s: %s; leaving selection to the loader",
+                rom, [path.name for path in markers],
+            )
+            return None, True
+        return (markers[0] if markers else None), False
     if rom.suffix.casefold() in suffixes and rom.is_file():
-        return rom
-    return None
-
-
-def open_arcade_game_id(rom: Path) -> tuple[str, bool]:
-    """Return the marker ID and whether it identifies a Linux game."""
-    marker = open_arcade_marker(rom)
-    return (
-        marker.stem if marker else rom.stem,
-        bool(marker and marker.suffix.casefold() == ".linuxloader"),
-    )
-
-
-def repair_legacy_open_arcade_marker(rom: Path) -> Path | None:
-    """Replace an auto-generated `game` marker with the original SquashFS marker."""
-    marker = open_arcade_marker(rom)
-    if marker is None or marker.read_bytes() != b"game":
-        return None
-
-    try:
-        relative_rom = rom.relative_to(OVERLAYS_DIR)
-    except ValueError:
-        return None
-    source_dir = SQUASHFS_DIR / relative_rom
-    if not source_dir.is_dir():
-        return None
-
-    source_markers = [
-        path
-        for path in source_dir.iterdir()
-        if path.is_file()
-        and path.suffix.casefold() in {".windowsloader", ".linuxloader"}
-    ]
-    if len(source_markers) != 1:
-        return None
-
-    source = source_markers[0]
-    if source.suffix.casefold() != marker.suffix.casefold():
-        return None
-    marker.write_bytes(source.read_bytes())
-    _logger.info(
-        "Open Arcade Loader repaired legacy marker %s from %s",
-        marker,
-        source,
-    )
-    return source
+        return rom, False
+    return None, False
 
 
 def open_arcade_gamescope(
@@ -128,17 +95,19 @@ def open_arcade_gamescope(
     controllers: Iterable[object] = (),
 ) -> dict[str, object]:
     """Build the ES profile layer without replacing the game's Gamescope defaults."""
-    repaired_from = repair_legacy_open_arcade_marker(rom)
-    game_id, linux = open_arcade_game_id(rom)
-    marker = open_arcade_marker(rom)
+    marker, ambiguous = open_arcade_marker(rom)
+    game_id = marker.stem if marker else rom.stem
+    linux = bool(marker and marker.suffix.casefold() == ".linuxloader")
     marker_bytes = marker.read_bytes() if marker else None
     marker_content = (
         marker_bytes.decode("utf-8", errors="replace")
         if marker_bytes is not None
         else None
     )
-    profile_name, profile = gamescope_profile_details(
-        loader_dir, "linuxloader" if linux else system, game_id,
+    profile_name, profile = (
+        (None, None) if ambiguous else gamescope_profile_details(
+            loader_dir, "linuxloader" if linux else system, game_id,
+        )
     )
     has_gamescope = bool(profile and profile[0])
     profile_args = profile[1] if profile else []
@@ -194,22 +163,23 @@ def open_arcade_gamescope(
     gamescope_state = (
         "disabled" if gamescope == "0"
         else "enabled" if gamescope == "1"
+        else "profile undetermined" if ambiguous
         else "profile defaults" if has_gamescope
         else "not configured in profile"
     )
     effective_backend = "sdl" if force_sdl and gamescope != "0" else backend or "auto"
+    missing_marker = "ambigu" if ambiguous else "absent"
     print(
         "\n".join([
             "=== Open Arcade Loader ===",
-            f"  Jeu                 : {rom.name} (ID: {game_id})",
-            f"  Marqueur loader     : {marker.name if marker else 'absent'}",
-            f"  Chemin marqueur     : {marker if marker else 'absent'}",
-            f"  Source marqueur     : {repaired_from if repaired_from else 'inchangée'}",
+            f"  Jeu                 : {rom.name} (ID: {'indéterminé' if ambiguous else game_id})",
+            f"  Marqueur loader     : {marker.name if marker else missing_marker}",
+            f"  Chemin marqueur     : {marker if marker else missing_marker}",
             f"  Octets marqueur     : {marker_bytes!r}",
             "  Contenu du marqueur :",
             *(
                 [f"    {line}" for line in (marker_content.splitlines() or ["<vide>"])]
-                if marker_bytes is not None else ["    <absent>"]
+                if marker_bytes is not None else [f"    <{missing_marker}>"]
             ),
             f"  Profil WAL          : {profile_name or 'introuvable'}",
             f"  Gamescope           : {gamescope_state} (backend: {effective_backend})",
