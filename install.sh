@@ -363,15 +363,26 @@ if [ -f "$BATOCERA_CONF" ]; then
     tmp_conf="$(mktemp "${BATOCERA_CONF}.XXXXXX")" \
         || fail "création du fichier temporaire de migration impossible"
     cp -p "$BATOCERA_CONF" "$tmp_conf" \
-        || fail "copie des permissions de batocera.conf impossible"
-    awk '
+        || { rm -f "$tmp_conf"; fail "copie des permissions de batocera.conf impossible"; }
+    last_char="$(tail -c 1 "$BATOCERA_CONF")" \
+        || { rm -f "$tmp_conf"; fail "lecture de batocera.conf impossible"; }
+    conf_terminated=1
+    [ -z "$last_char" ] || conf_terminated=0
+    awk -v terminated="$conf_terminated" -v bom="$(printf '\357\273\277')" '
+        NR > 1 && kept { printf "\n"; kept = 0 }
+        $0 == bom || $0 == bom "\r" { next }
+        $0 !~ /^[[:space:]]*#/ && /^[[:space:]]*[^=]+\.(emulator|core)[[:space:]]*=[[:space:]]*linuxloader-dcg[[:space:]]*$/ {
+            next
+        }
         /^[^#].*\.(emulator|core)=windows-arcade-loader\r?$/ {
             sub(/=windows-arcade-loader/, "=openarcadeloader")
         }
-        { print }
+        { printf "%s", $0; kept = 1 }
+        END { if (kept && terminated) printf "\n" }
     ' "$BATOCERA_CONF" > "$tmp_conf" \
-        || fail "migration de batocera.conf impossible"
-    mv "$tmp_conf" "$BATOCERA_CONF" || fail "remplacement de batocera.conf impossible"
+        || { rm -f "$tmp_conf"; fail "migration de batocera.conf impossible"; }
+    mv "$tmp_conf" "$BATOCERA_CONF" \
+        || { rm -f "$tmp_conf"; fail "remplacement de batocera.conf impossible"; }
 else
     touch "$BATOCERA_CONF"
 fi
@@ -412,7 +423,13 @@ CONF_UPDATED=0
 TEMP_CONF="$SRC/temp.conf"
 if [ -f "$TEMP_CONF" ]; then
     sed -i 's/\r$//' "$TEMP_CONF"
+    utf8_bom="$(printf '\357\273\277')"
+    first_line=1
     while IFS= read -r line || [ -n "$line" ]; do
+        if [ "$first_line" -eq 1 ]; then
+            line="${line#"$utf8_bom"}"
+            first_line=0
+        fi
         case "$line" in ''|\#*) continue ;; esac
         key="${line%%=*}"
         case "$key" in

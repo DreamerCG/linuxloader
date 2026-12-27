@@ -5,7 +5,7 @@
 Batocera 44 resout certains emulateurs ('wine', 'linuxloader') vers ses propres
 classes natives, avant de consulter get_generator. Pour que NOS generateurs
 soient utilises, on reecrit le nom de l'emulateur (-emulator) en un nom
-inconnu de Batocera ('wine-dcg', 'linuxloader-dcg'). Si configgen est encore
+inconnu de Batocera ('wine-dcg', 'openarcadeloader'). Si configgen est encore
 installe, get_generator est intercepte ; sinon, les generateurs sont adaptes
 directement a l'API batocera-launch via le shim compat.
 """
@@ -37,7 +37,8 @@ CUSTOM_EMULATORS = frozenset(CUSTOM_GENERATORS)
 
 # Renommages appliques sur toutes les versions de Batocera.
 EMULATOR_RENAMES = {
-    'linuxloader': 'linuxloader-dcg',
+    'linuxloader': 'openarcadeloader',
+    'linuxloader-dcg': 'openarcadeloader',
     'windows-arcade-loader': 'openarcadeloader',
 }
 
@@ -122,8 +123,9 @@ def detect_batocera_version() -> int | None:
 
 def rename_emulator() -> str | None:
     """Applique EMULATOR_RENAMES a -emulator et renvoie le nom final."""
-    if get_arg("-core") == "windows-arcade-loader":
-        set_arg("-core", "openarcadeloader")
+    core = get_arg("-core")
+    if core in EMULATOR_RENAMES:
+        set_arg("-core", EMULATOR_RENAMES[core])
     emulator = get_arg("-emulator")
     if emulator in EMULATOR_RENAMES:
         new_name = EMULATOR_RENAMES[emulator]

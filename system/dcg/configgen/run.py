@@ -30,15 +30,12 @@ def run_batocera_launch() -> None:
     system = _argument_value("-system")
     emulator = _argument_value("-emulator")
     core = _argument_value("-core")
-    if emulator == "linuxloader":
-        emulator = "linuxloader-dcg"
-        sys.argv[sys.argv.index("-emulator") + 1] = emulator
-        print("[DCG LAUNCHER] Redirection linuxloader -> linuxloader-dcg", file=sys.stderr)
-    elif emulator == "windows-arcade-loader":
+    if emulator in {"linuxloader", "linuxloader-dcg", "windows-arcade-loader"}:
+        old_emulator = emulator
         emulator = "openarcadeloader"
         sys.argv[sys.argv.index("-emulator") + 1] = emulator
-        print("[DCG LAUNCHER] Redirection windows-arcade-loader -> openarcadeloader", file=sys.stderr)
-    if core == "windows-arcade-loader":
+        print(f"[DCG LAUNCHER] Redirection {old_emulator} -> openarcadeloader", file=sys.stderr)
+    if core in {"linuxloader", "linuxloader-dcg", "windows-arcade-loader"}:
         core = "openarcadeloader"
         sys.argv[sys.argv.index("-core") + 1] = core
     if emulator == "wine" and system in {
