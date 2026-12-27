@@ -7,8 +7,11 @@ import shlex
 import sys
 from collections.abc import Iterable, Mapping
 from pathlib import Path
+from typing import Final
 
 _logger = logging.getLogger(__name__)
+OVERLAYS_DIR: Final = Path("/var/run/overlays")
+SQUASHFS_DIR: Final = Path("/var/run/squashfs")
 
 
 def _get_str(config: object, key: str) -> str:
@@ -56,8 +59,8 @@ def wal_game_id(rom: Path) -> str:
     return rom.stem
 
 
-def open_arcade_game_id(rom: Path) -> tuple[str, bool]:
-    """Return the marker ID and whether it identifies a Linux game."""
+def open_arcade_marker(rom: Path) -> Path | None:
+    """Return the arcade loader marker when the ROM provides one."""
     suffixes = {".windowsloader", ".linuxloader"}
     if rom.is_dir():
         markers = sorted(
@@ -66,9 +69,54 @@ def open_arcade_game_id(rom: Path) -> tuple[str, bool]:
         )
         if len(markers) > 1:
             raise ValueError(f"Multiple arcade loader markers in {rom}: {[path.name for path in markers]}")
-        if markers:
-            return markers[0].stem, markers[0].suffix.casefold() == ".linuxloader"
-    return rom.stem, rom.suffix.casefold() == ".linuxloader"
+        return markers[0] if markers else None
+    if rom.suffix.casefold() in suffixes and rom.is_file():
+        return rom
+    return None
+
+
+def open_arcade_game_id(rom: Path) -> tuple[str, bool]:
+    """Return the marker ID and whether it identifies a Linux game."""
+    marker = open_arcade_marker(rom)
+    return (
+        marker.stem if marker else rom.stem,
+        bool(marker and marker.suffix.casefold() == ".linuxloader"),
+    )
+
+
+def repair_legacy_open_arcade_marker(rom: Path) -> Path | None:
+    """Replace an auto-generated `game` marker with the original SquashFS marker."""
+    marker = open_arcade_marker(rom)
+    if marker is None or marker.read_bytes() != b"game":
+        return None
+
+    try:
+        relative_rom = rom.relative_to(OVERLAYS_DIR)
+    except ValueError:
+        return None
+    source_dir = SQUASHFS_DIR / relative_rom
+    if not source_dir.is_dir():
+        return None
+
+    source_markers = [
+        path
+        for path in source_dir.iterdir()
+        if path.is_file()
+        and path.suffix.casefold() in {".windowsloader", ".linuxloader"}
+    ]
+    if len(source_markers) != 1:
+        return None
+
+    source = source_markers[0]
+    if source.suffix.casefold() != marker.suffix.casefold():
+        return None
+    marker.write_bytes(source.read_bytes())
+    _logger.info(
+        "Open Arcade Loader repaired legacy marker %s from %s",
+        marker,
+        source,
+    )
+    return source
 
 
 def open_arcade_gamescope(
@@ -80,7 +128,15 @@ def open_arcade_gamescope(
     controllers: Iterable[object] = (),
 ) -> dict[str, object]:
     """Build the ES profile layer without replacing the game's Gamescope defaults."""
+    repaired_from = repair_legacy_open_arcade_marker(rom)
     game_id, linux = open_arcade_game_id(rom)
+    marker = open_arcade_marker(rom)
+    marker_bytes = marker.read_bytes() if marker else None
+    marker_content = (
+        marker_bytes.decode("utf-8", errors="replace")
+        if marker_bytes is not None
+        else None
+    )
     profile_name, profile = gamescope_profile_details(
         loader_dir, "linuxloader" if linux else system, game_id,
     )
@@ -146,6 +202,15 @@ def open_arcade_gamescope(
         "\n".join([
             "=== Open Arcade Loader ===",
             f"  Jeu                 : {rom.name} (ID: {game_id})",
+            f"  Marqueur loader     : {marker.name if marker else 'absent'}",
+            f"  Chemin marqueur     : {marker if marker else 'absent'}",
+            f"  Source marqueur     : {repaired_from if repaired_from else 'inchangée'}",
+            f"  Octets marqueur     : {marker_bytes!r}",
+            "  Contenu du marqueur :",
+            *(
+                [f"    {line}" for line in (marker_content.splitlines() or ["<vide>"])]
+                if marker_bytes is not None else ["    <absent>"]
+            ),
             f"  Profil WAL          : {profile_name or 'introuvable'}",
             f"  Gamescope           : {gamescope_state} (backend: {effective_backend})",
             f"  Arguments du profil : {profile_args}",
