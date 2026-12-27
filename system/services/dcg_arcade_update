@@ -146,6 +146,17 @@ enable_openarcadeloader_runner_install() {
     log "runner_install activé dans launcher.yaml"
 }
 
+openarcadeloader_install_complete() {
+    local file tree
+    for file in arcade-loader arcade-loader-gui squashfs-mount icon.png launcher.yaml VERSION \
+        linuxloader/linuxloader linuxloader/linuxloader64; do
+        [ -f "$OPEN_WAL_DIR/$file" ] || return 1
+    done
+    for tree in payloads systemprofiles linuxloader; do
+        [ -d "$OPEN_WAL_DIR/$tree" ] || return 1
+    done
+}
+
 check_openarcadeloader_update() (
     local release_json latest local_v update_dir archive checksum_file
     local expected_checksum checksum_name actual_checksum extracted release_dir release_v
@@ -178,9 +189,20 @@ check_openarcadeloader_update() (
         && local_v="$(tr -d '[:space:]' < "$OPEN_WAL_DIR/VERSION")"
     local_v="${local_v:-0}"
     log "Open Arcade Loader locale=$local_v distante=$latest"
-    if ! version_gt "$latest" "$local_v"; then
-        log "Open Arcade Loader déjà à jour"
-        return 0
+    echo "Open Arcade Loader : version installée $local_v ; dernière release $latest"
+    if [ "$local_v" != "0" ] && ! version_gt "$latest" "$local_v"; then
+        if openarcadeloader_install_complete; then
+            log "Open Arcade Loader déjà à jour"
+            echo "Open Arcade Loader est déjà à jour."
+            return 0
+        fi
+        if version_gt "$local_v" "$latest"; then
+            log "installation Open Arcade Loader incomplète et version locale plus récente : réparation annulée"
+            echo "Installation Open Arcade Loader incomplète : la version locale est plus récente que $latest." >&2
+            return 1
+        fi
+        log "installation Open Arcade Loader incomplète : réinstallation de $latest"
+        echo "Installation Open Arcade Loader incomplète : réinstallation de $latest."
     fi
 
     mkdir -p "$(dirname "$OPEN_WAL_DIR")" || {
@@ -194,7 +216,8 @@ check_openarcadeloader_update() (
     trap 'rm -rf "$update_dir"' EXIT
     archive="$update_dir/open-arcade-loader.tar.gz"
     checksum_file="$archive.sha256"
-    if ! curl -fsSL --retry 3 --connect-timeout 20 --max-time 600 \
+    echo "Téléchargement de Open Arcade Loader $latest..."
+    if ! curl -fSL --progress-bar --retry 3 --connect-timeout 20 --max-time 600 \
         "https://github.com/$OPEN_WAL_REPO/releases/download/$latest/open-arcade-loader.tar.gz" \
         -o "$archive"; then
         log "téléchargement de Open Arcade Loader $latest impossible"
@@ -308,6 +331,7 @@ check_openarcadeloader_update() (
         return 1
     fi
     log "Open Arcade Loader mis à jour vers $latest"
+    echo "Open Arcade Loader $latest installé dans $OPEN_WAL_DIR."
 )
 
 main() {

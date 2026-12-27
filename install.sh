@@ -188,6 +188,10 @@ for prefix in full dotnet11 dotnet48; do
 done
 bash "$SRC/system/services/dcg_arcade_update" openarcadeloader \
     || fail "installation de la dernière release Open Arcade Loader impossible (voir /userdata/system/logs/dcg_arcade_update.log)"
+for f in arcade-loader arcade-loader-gui launcher.yaml linuxloader/linuxloader linuxloader/linuxloader64; do
+    [ -f "$DEST/system/dcg/emulators/openarcadeloader/$f" ] \
+        || fail "fichier Open Arcade Loader manquant après installation : $f"
+done
 ok "Fichiers copiés"
 
 OLD_DESKTOP="/usr/share/applications/windows-arcade-loader.desktop"
