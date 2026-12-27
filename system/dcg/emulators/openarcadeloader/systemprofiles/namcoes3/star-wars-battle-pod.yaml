@@ -4,7 +4,7 @@ system: namcoes3
 name: Star Wars Battle Pod - The Force Awakens
 
 # The dump's Launcher\RSLauncher.exe (cabinet launcher, operator menu) starts the game
-# Binaries\Win64\SWArcGame-Win64-Shipping.exe (Direct3D 11, DXVK).
+# Binaries\Win64\SWArcGame-Win64-Shipping.exe (Direct3D 9, a windowed device).
 # A DXVK copy left in Binaries\Win64 would replace the runner's.
 hide: [d3d9.dll, d3d10core.dll, d3d11.dll, dxgi.dll]
 

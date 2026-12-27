@@ -415,6 +415,7 @@
 - {game: rambo, exe: elf/ramboM.elf, size: 5117667, md5: 954c6dde6ca3aaa530f8c67277632216}
 - {game: rampage, exe: Game.exe, size: 650752, md5: 03e0ee884fcfa5333cd8ce7e700040cc, marker: fciv.exe, marker_size: 84784}
 - {game: rastan-saga, exe: game.exe, size: 1961984, md5: 0abfcb6fa2067e7e8eddb0dae6b09c66}
+- {game: real-steel, exe: game, size: 5464036, md5: a0b3a24e525b40fb4af3391e8d028336}
 - {game: red-gun, exe: RedGun.exe, size: 8744960, md5: 10e90391f9bf2f033d82ac7c7063d993}
 - {game: redline-rampage, exe: _Cabinet/Shell/bin/AMPlayer.exe, size: 4583424, md5: 7392c6d9089b9b004e1c002a286679ff, marker: Bin32/Net.dll, marker_size: 88576}
 - {game: rerave, exe: ReRaveArcade.exe, size: 9152512, md5: bdc3ff9fb15d0cba305e451a0dcc57d3}

@@ -19,9 +19,11 @@ env:
   # The sound engine (Silicon Studio's Wwise, XAudio2 2.7) opens the device whose name contains
   # "スピーカー" (the cabinet's speakers), else none: sound device error 10000008. Its pattern
   # (Shift-JIS, +0x27703B8) emptied: the first device.
+  # That device is the player's headset: its volume is the headset's knob (0-100, a board absent
+  # here: always 0, the default output silent). The knob's read (+0x1109C0) answers 100.
   # The voice chat (TeamSpeak 3) has no server: its HUD update (+0x6BC300) always skips, as with
   # voice chat off (no red "ボイスチャットサーバーに接続できません" box).
-  WAL_PATCHES: "0x27703B8:00,0x6BC383:E96B0A000090"
+  WAL_PATCHES: "0x27703B8:00,0x6BC383:E96B0A000090,0x1109C0:B864000000C3"
 
 input:
   # The gun or the mouse aims both guns: its position across the screen on the pedal axes

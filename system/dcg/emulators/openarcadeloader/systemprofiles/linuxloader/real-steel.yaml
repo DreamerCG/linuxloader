@@ -1,0 +1,46 @@
+# Real Steel (Play Mechanix / Raw Thrills, 2012) - template, override values in
+# userprofiles/linuxloader/real-steel.yaml.
+# Run by the Linux loader (v3.18.3 or later), its input through the launcher
+# (docs/LINUXLOADER-INTEGRATION.md). A portrait picture (768x1024).
+system: linuxloader
+name: Real Steel
+
+linuxloader:
+  ini:
+    Display:
+      # its own shape kept (black bars on a wide screen)
+      KEEP_ASPECT_RATIO: 1
+
+# the virtual sticks' inputs -> the Linux loader's actions (its controls.ini names)
+native_map:
+  # the punch button, the cabinet's only one: it also starts, and selects in the test menu
+  b1: Button1
+  start: Start
+  # the cabinet's volume buttons, the test menu's up and down
+  up: Up
+  down: Down
+  left: none
+  right: none
+  # (player 2's Button6 is a coin switch in the Linux loader)
+  b2: none
+  b3: none
+  b4: none
+  b5: none
+  b6: none
+  b7: none
+  b8: none
+
+controls:
+  b1: Punch (start)
+  start: Punch (start)
+  up: Volume up, test menu
+  down: Volume down, test menu
+  left: none
+  right: none
+  b2: none
+  b3: none
+  b4: none
+  b5: none
+  b6: none
+  b7: none
+  b8: none

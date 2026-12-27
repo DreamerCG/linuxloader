@@ -56,6 +56,8 @@ controls:
   start: Start (trigger)
   b2: Big button
   b3: Change weapon
+  left: Steering wheel left
+  right: Steering wheel right
   coin: Coin
   test: Operator menu
   service: Menu select

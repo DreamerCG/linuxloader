@@ -1,9 +1,11 @@
 # Batocera machine settings of the Open Arcade loader (layer 2 of every game profile, see
 # systemprofiles/ and the launcher's defaults.yaml). Paths relative to this directory.
 
-# GE-Proton is downloaded by the launcher when missing.
+# GE-Proton (its GitHub release, plus gxvk), copied as
+# /userdata/system/wine/custom/GE-Proton11-20-x86_64.
 runners_dir: /userdata/system/wine/custom
 runner: GE-Proton11-20-x86_64
+# it comes with the system: never downloaded
 runner_install: true
 payloads_dir: payloads
 
