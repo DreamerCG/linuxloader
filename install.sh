@@ -1,5 +1,5 @@
 #!/bin/bash
-# Installation du pack DCG / linuxloader / TeknoParrot dans Batocera.
+# Installation du pack DCG / Open Arcade Loader / TeknoParrot dans Batocera.
 # Usage (SSH sur Batocera) :
 #   curl -Ls https://raw.githubusercontent.com/DreamerCG/linuxloader/main/install.sh | bash
 # Le script télécharge l'archive complète du dépôt, puis FUSIONNE son dossier
@@ -79,6 +79,31 @@ backup_legacy_windows_arcade_loader() {
     done
 }
 
+backup_legacy_linuxloader() {
+    local relative source destination
+    for source in \
+        "$DEST/system/dcg/emulators/linuxloader" \
+        "$DEST/system/dcg/configgen/generators/linuxloader" \
+        "$DEST/system/dcg/configgen/dcg_launch/linuxloader.py" \
+        "$DEST/system/dcg/configgen/dcg_launch/__pycache__"/linuxloader.*.pyc \
+        "$DEST/system/configs/linuxloader" \
+        "$DEST/system/configs/linuxloader_teknoparrot" \
+        "$DEST/system/configs/emulationstation/es_features_linuxloader.cfg"; do
+        relative="${source#"$DEST/"}"
+        destination="$BACKUP/legacy-linuxloader/$relative"
+        if [ -e "$source" ] || [ -L "$source" ]; then
+            if [ -e "$destination" ] || [ -L "$destination" ]; then
+                fail "sauvegarde déjà existante, ancien fichier conservé : $destination"
+            fi
+            mkdir -p "$(dirname "$destination")" \
+                || fail "création du dossier de sauvegarde impossible : $destination"
+            mv "$source" "$destination" \
+                || fail "sauvegarde de l'ancien fichier impossible : $source"
+            ok "Ancien fichier sauvegardé : $relative"
+        fi
+    done
+}
+
 cleanup() {
     code=$?
     rm -rf "$WORK"
@@ -89,7 +114,7 @@ cleanup() {
 trap cleanup EXIT
 
 printf "${B}${C}\n=========================================\n"
-printf "   Installation DCG / linuxloader\n"
+printf "   Installation DCG / Open Arcade Loader\n"
 printf "=========================================${N}\n"
 
 [ -d "$DEST" ] || fail "$DEST n'existe pas (ce script doit tourner sur Batocera)"
@@ -151,11 +176,18 @@ while read -r f; do
     fi
 done < <(cd "$SRC" && find system -type f \
     ! -path 'system/dcg/emulators/windows-arcade-loader/*' \
+    ! -path 'system/dcg/emulators/linuxloader/*' \
     ! -path 'system/dcg/emulators/openarcadeloader/*' \
     ! -path 'system/dcg/configgen/generators/windows-arcade-loader/*' \
+    ! -path 'system/dcg/configgen/generators/linuxloader/*' \
     ! -path 'system/dcg/configgen/dcg_launch/windows_arcade_loader.py' \
+    ! -path 'system/dcg/configgen/dcg_launch/linuxloader.py' \
+    ! -path 'system/dcg/configgen/dcg_launch/__pycache__/linuxloader.*.pyc' \
+    ! -path 'system/configs/linuxloader/*' \
+    ! -path 'system/configs/linuxloader_teknoparrot/*' \
     ! -path 'system/tools/windows-arcade-loader.desktop' \
-    ! -path 'system/configs/emulationstation/es_features_windowsarcadeloader.cfg')
+    ! -path 'system/configs/emulationstation/es_features_windowsarcadeloader.cfg' \
+    ! -path 'system/configs/emulationstation/es_features_linuxloader.cfg')
 if [ "$NBACKUP" -gt 0 ]; then
     ok "$NBACKUP fichier(s) sauvegardé(s)"
 else
@@ -167,11 +199,18 @@ step "Copie des fichiers vers $DEST/system"
 mkdir -p "$DEST/system"
 tar -C "$SRC/system" \
     --exclude='./dcg/emulators/windows-arcade-loader' \
+    --exclude='./dcg/emulators/linuxloader' \
     --exclude='./dcg/emulators/openarcadeloader' \
     --exclude='./dcg/configgen/generators/windows-arcade-loader' \
+    --exclude='./dcg/configgen/generators/linuxloader' \
     --exclude='./dcg/configgen/dcg_launch/windows_arcade_loader.py' \
+    --exclude='./dcg/configgen/dcg_launch/linuxloader.py' \
+    --exclude='./dcg/configgen/dcg_launch/__pycache__/linuxloader.*.pyc' \
+    --exclude='./configs/linuxloader' \
+    --exclude='./configs/linuxloader_teknoparrot' \
     --exclude='./tools/windows-arcade-loader.desktop' \
     --exclude='./configs/emulationstation/es_features_windowsarcadeloader.cfg' \
+    --exclude='./configs/emulationstation/es_features_linuxloader.cfg' \
     -cf - . | tar -C "$DEST/system" -xpf - \
     || fail "copie des fichiers impossible"
 mkdir -p "$INSTALLED_OPEN_PREFIX_DIR" || fail "création du dossier des préfixes impossible"
@@ -256,7 +295,6 @@ for f in \
     "$DEST/system/configs/emulationstation/es_systems_namcoes3.cfg" \
     "$DEST/system/configs/emulationstation/es_systems_arcadepc.cfg" \
     "$DEST/system/configs/emulationstation/es_systems_igspc.cfg" \
-    "$DEST/system/configs/emulationstation/es_features_linuxloader.cfg" \
     "$DEST/system/configs/emulationstation/es_features_openarcadeloader.cfg"; do
     [ -f "$f" ] && sed -i 's/\r$//' "$f"
 done
@@ -264,7 +302,9 @@ while IFS= read -r f; do
     [ -f "$DEST/$f" ] && sed -i 's/\r$//' "$DEST/$f"
 done < <(cd "$SRC" && find system/dcg/configgen -name '*.py' -type f \
     ! -path 'system/dcg/configgen/generators/windows-arcade-loader/*' \
-    ! -path 'system/dcg/configgen/dcg_launch/windows_arcade_loader.py')
+    ! -path 'system/dcg/configgen/generators/linuxloader/*' \
+    ! -path 'system/dcg/configgen/dcg_launch/windows_arcade_loader.py' \
+    ! -path 'system/dcg/configgen/dcg_launch/linuxloader.py')
 ok "Fins de ligne corrigées"
 
 chmod +x "$DEST/system/dcg/configgen/dcglauncher" 2>/dev/null || true
@@ -279,10 +319,6 @@ if [ -d "$GAMESCOPE" ]; then
     done
 fi
 
-LL="$DEST/system/dcg/emulators/linuxloader"
-if [ -d "$LL" ]; then
-    chmod -R 755 "$LL"
-fi
 OPEN_WAL="$DEST/system/dcg/emulators/openarcadeloader"
 if [ -d "$OPEN_WAL" ]; then
     for f in arcade-loader arcade-loader-gui linuxloader/linuxloader linuxloader/linuxloader64; do
@@ -347,9 +383,6 @@ for dir in \
         warn "Impossible de créer $path (dossier ou NAS inaccessible)"
     fi
 done
-
-mkdir -p "$DEST/system/configs/linuxloader" \
-    || warn "Impossible de créer le dossier de configuration LinuxLoader"
 
 ok "Dossiers ROM et configs vérifiés"
 
@@ -464,10 +497,8 @@ step "Vérification"
 missing=0
 for f in \
     system/dcg/configgen/dcglauncher \
-    system/dcg/configgen/generators/linuxloader/linuxloaderGenerator.py \
     system/dcg/configgen/generators/wine/wineGenerator.py \
     system/dcg/configgen/generators/openarcadeloader/openArcadeLoaderGenerator.py \
-    system/dcg/emulators/linuxloader/linuxloader \
     system/dcg/emulators/openarcadeloader/arcade-loader \
     system/dcg/emulators/openarcadeloader/arcade-loader-gui \
     system/dcg/emulators/openarcadeloader/launcher.yaml \
@@ -492,7 +523,6 @@ for f in \
     system/configs/emulationstation/es_systems_igspc.cfg \
     system/configs/emulationstation/es_systems_namcoes3.cfg \
     system/configs/emulationstation/es_systems_adrenaline.cfg \
-    system/configs/emulationstation/es_features_linuxloader.cfg \
     system/configs/emulationstation/es_features_openarcadeloader.cfg; do
     if [ -e "$DEST/$f" ]; then
         ok "$f"
@@ -505,6 +535,7 @@ sync
 
 if [ "$missing" != 1 ]; then
     backup_legacy_windows_arcade_loader
+    backup_legacy_linuxloader
     if [ -f "$DEST/system/dcg/VERSION" ]; then
         mkdir -p "$BACKUP/system/dcg"
         cp -p "$DEST/system/dcg/VERSION" "$BACKUP/system/dcg/VERSION" \

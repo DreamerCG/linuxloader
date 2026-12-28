@@ -5,7 +5,6 @@
 REPO_RAW="https://raw.githubusercontent.com/DreamerCG/linuxloader/main"
 VERSION_FILE="/userdata/system/dcg/VERSION"
 LOG="/userdata/system/logs/dcg_arcade_update.log"
-LINUXLOADER_DIR="/userdata/system/dcg/emulators/linuxloader"
 OPEN_WAL_REPO="openarcadeloader/openarcadeloader"
 OPEN_WAL_DIR="/userdata/system/dcg/emulators/openarcadeloader"
 OPEN_WAL_DESKTOP_SOURCE="/userdata/system/tools/openarcadeloader.desktop"
@@ -15,18 +14,6 @@ log() { echo "$(date '+%F %T') $*" >> "$LOG"; }
 
 version_gt() {   # vrai si $1 > $2
     [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -n1)" = "$1" ]
-}
-
-fix_linuxloader_permissions() {
-    [ -d "$LINUXLOADER_DIR" ] || return 0
-    chmod -R 755 "$LINUXLOADER_DIR" 2>/dev/null
-    local result=$?
-    if [ "$result" -eq 0 ]; then
-        log "permissions 755 appliquées à tout le dossier LinuxLoader"
-    else
-        log "ÉCHEC de l'application des permissions 755 au dossier LinuxLoader"
-    fi
-    return 0
 }
 
 install_arcade_loader_desktop() {
@@ -340,11 +327,10 @@ main() {
         start)
             install_arcade_loader_desktop "$OPEN_WAL_DESKTOP_SOURCE" "$OPEN_WAL_DESKTOP_DEST" "Open Arcade Loader"
             # En arrière-plan : ne bloque pas le boot.
-            ( fix_linuxloader_permissions; check_update; check_openarcadeloader_update ) >/dev/null 2>&1 &
+            ( check_update; check_openarcadeloader_update ) >/dev/null 2>&1 &
             ;;
-        scan)   fix_linuxloader_permissions ;;
+        scan)   ;;
         update)
-            fix_linuxloader_permissions
             local dcg_status=0 open_wal_status=0
             check_update || dcg_status=$?
             check_openarcadeloader_update || open_wal_status=$?
@@ -353,7 +339,7 @@ main() {
         openarcadeloader) check_openarcadeloader_update ;;
         stop)   ;;
         status) cat "$VERSION_FILE" 2>/dev/null || echo "inconnue" ;;
-        *)      fix_linuxloader_permissions; check_update; check_openarcadeloader_update ;;
+        *)      check_update; check_openarcadeloader_update ;;
     esac
 }
 

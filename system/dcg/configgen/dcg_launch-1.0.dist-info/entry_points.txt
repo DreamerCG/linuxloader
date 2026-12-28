@@ -1,4 +1,3 @@
 [batocera_launch.emulators]
 openarcadeloader = dcg_launch.openarcadeloader:OpenArcadeLoader
-linuxloader-dcg = dcg_launch.linuxloader:LinuxLoader
 wine-dcg = dcg_launch.wine:Wine

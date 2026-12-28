@@ -25,7 +25,6 @@ from importlib import import_module
 # nom d'emulateur -> (module, classe) de notre generateur
 CUSTOM_GENERATORS = {
     'wine-dcg': ('generators.wine.wineGenerator', 'WineGenerator'),
-    'linuxloader-dcg': ('generators.linuxloader.linuxloaderGenerator', 'LinuxloaderGenerator'),
     'openarcadeloader': (
         'generators.openarcadeloader.openArcadeLoaderGenerator',
         'OpenArcadeLoaderGenerator',
@@ -63,7 +62,6 @@ DCG_WINE_SYSTEMS = {
 # l'interface Emulator de batocera-launch.
 NATIVE_GENERATORS = {
     'wine-dcg': ('generators.wine.wineGenerator', 'WineGenerator'),
-    'linuxloader-dcg': ('generators.linuxloader.linuxloaderGenerator', 'LinuxloaderGenerator'),
     'openarcadeloader': (
         'generators.openarcadeloader.openArcadeLoaderGenerator',
         'OpenArcadeLoaderGenerator',
