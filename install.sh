@@ -256,7 +256,7 @@ if [ -f "$OLD_DESKTOP" ]; then
     ok "Ancien raccourci masqué et sauvegardé"
 fi
 
-OPEN_WAL_DESKTOP="$DEST/system/tools/openarcadeloader.desktop"
+OPEN_WAL_DESKTOP="$DEST/system/dcg/tools/openarcadeloader.desktop"
 if [ -f "$OPEN_WAL_DESKTOP" ]; then
     mkdir -p /usr/share/applications
     if [ -f /usr/share/applications/openarcadeloader.desktop ]; then

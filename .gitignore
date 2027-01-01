@@ -2,4 +2,6 @@
 /backups/
 /test/
 /tests/
-/system/dcg/emulators/openarcadeloader/
+!/system/dcg/emulators/openarcadeloader/
+/system/dcg/emulators/openarcadeloader/*
+!/system/dcg/emulators/openarcadeloader/arcade-loader-gui

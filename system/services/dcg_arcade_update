@@ -7,7 +7,7 @@ VERSION_FILE="/userdata/system/dcg/VERSION"
 LOG="/userdata/system/logs/dcg_arcade_update.log"
 OPEN_WAL_REPO="openarcadeloader/openarcadeloader"
 OPEN_WAL_DIR="/userdata/system/dcg/emulators/openarcadeloader"
-OPEN_WAL_DESKTOP_SOURCE="/userdata/system/tools/openarcadeloader.desktop"
+OPEN_WAL_DESKTOP_SOURCE="/userdata/system/dcg/tools/openarcadeloader.desktop"
 OPEN_WAL_DESKTOP_DEST="/usr/share/applications/openarcadeloader.desktop"
 
 log() { echo "$(date '+%F %T') $*" >> "$LOG"; }
@@ -17,17 +17,44 @@ version_gt() {   # vrai si $1 > $2
 }
 
 install_arcade_loader_desktop() {
-    local source="$1" destination="$2" name="$3"
+    local source="$1" destination="$2" name="$3" source_dir source_tmp source_url
     if [ ! -f "$source" ]; then
-        log "raccourci $name introuvable : $source"
-        return 0
+        source_dir="$(dirname "$source")"
+        source_url="$REPO_RAW/system/dcg/tools/openarcadeloader.desktop"
+        if ! mkdir -p "$source_dir"; then
+            log "création du dossier du raccourci $name impossible : $source_dir"
+            return 1
+        fi
+        source_tmp="$(mktemp "$source_dir/.openarcadeloader.desktop.XXXXXX")" || {
+            log "création du fichier temporaire du raccourci $name impossible"
+            return 1
+        }
+        if ! curl -fsSL --retry 3 --connect-timeout 10 --max-time 30 \
+            "$source_url" -o "$source_tmp"; then
+            rm -f "$source_tmp"
+            log "récupération du raccourci $name impossible depuis $source_url"
+            return 1
+        fi
+        if ! grep -q '^\[Desktop Entry\]$' "$source_tmp"; then
+            rm -f "$source_tmp"
+            log "fichier téléchargé invalide pour le raccourci $name"
+            return 1
+        fi
+        if ! chmod 644 "$source_tmp" || ! mv -f "$source_tmp" "$source"; then
+            rm -f "$source_tmp"
+            log "enregistrement du raccourci $name impossible : $source"
+            return 1
+        fi
+        log "raccourci $name récupéré depuis $source_url"
     fi
     if mkdir -p "$(dirname "$destination")" \
         && cp -f "$source" "$destination" \
         && chmod 644 "$destination"; then
         log "raccourci $name copié vers $destination"
+        return 0
     else
         log "ÉCHEC de la copie du raccourci $name"
+        return 1
     fi
 }
 
@@ -292,6 +319,10 @@ check_openarcadeloader_update() (
         fi
     done
     for file in arcade-loader arcade-loader-gui squashfs-mount icon.png; do
+        if [ "$file" = "arcade-loader-gui" ] && [ -f "$OPEN_WAL_DIR/$file" ]; then
+            log "fichier arcade-loader-gui installé localement conservé"
+            continue
+        fi
         if ! install_release_file "$release_dir/$file" "$OPEN_WAL_DIR/$file" "$update_dir"; then
             log "installation du fichier Open Arcade Loader impossible : $file"
             return 1
@@ -325,7 +356,10 @@ main() {
     mkdir -p "$(dirname "$LOG")" || return 1
     case "$1" in
         start)
-            install_arcade_loader_desktop "$OPEN_WAL_DESKTOP_SOURCE" "$OPEN_WAL_DESKTOP_DEST" "Open Arcade Loader"
+            if ! install_arcade_loader_desktop \
+                "$OPEN_WAL_DESKTOP_SOURCE" "$OPEN_WAL_DESKTOP_DEST" "Open Arcade Loader"; then
+                log "Échec d'installation du raccourci Open Arcade Loader"
+            fi
             # En arrière-plan : ne bloque pas le boot.
             ( check_update; check_openarcadeloader_update ) >/dev/null 2>&1 &
             ;;
