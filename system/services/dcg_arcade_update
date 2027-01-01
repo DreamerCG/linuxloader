@@ -58,12 +58,43 @@ install_arcade_loader_desktop() {
     fi
 }
 
+update_dcg_arcade_service() {
+    local destination="$1" staging
+    local url="$REPO_RAW/system/services/dcg_arcade_update"
+    DCG_SERVICE_UPDATED=0
+    staging="$(mktemp "$(dirname "$destination")/.dcg_arcade_update.XXXXXX")" || {
+        log "création du fichier temporaire du service impossible"
+        return 1
+    }
+    if ! curl -fsSL --retry 3 --connect-timeout 10 --max-time 30 "$url" -o "$staging"; then
+        rm -f "$staging"
+        log "actualisation du service impossible depuis $url ; service local conservé"
+        return 1
+    fi
+    if ! sed -i 's/\r$//' "$staging" \
+        || ! grep -qx '#!/bin/bash' "$staging" \
+        || ! bash -n "$staging"; then
+        rm -f "$staging"
+        log "service dcg_arcade_update téléchargé invalide ; service local conservé"
+        return 1
+    fi
+    if cmp -s "$staging" "$destination"; then
+        rm -f "$staging"
+        log "service dcg_arcade_update déjà identique au dépôt DCG"
+        return 0
+    fi
+    if ! chmod 755 "$staging" || ! mv -f "$staging" "$destination"; then
+        rm -f "$staging"
+        log "installation du nouveau service dcg_arcade_update impossible"
+        return 1
+    fi
+    DCG_SERVICE_UPDATED=1
+    log "service dcg_arcade_update actualisé depuis $url"
+}
+
 install_openarcadeloader_gui() {
     local destination="$OPEN_WAL_DIR/arcade-loader-gui" staging
     local url="$REPO_RAW/system/dcg/emulators/openarcadeloader/arcade-loader-gui"
-    if [ -f "$destination" ]; then
-        return 0
-    fi
     mkdir -p "$OPEN_WAL_DIR" || {
         log "création du dossier du GUI Open Arcade Loader impossible"
         return 1
@@ -84,12 +115,21 @@ install_openarcadeloader_gui() {
         log "script arcade-loader-gui téléchargé invalide"
         return 1
     fi
+    if cmp -s "$staging" "$destination"; then
+        rm -f "$staging"
+        if ! chmod 755 "$destination"; then
+            log "permissions de arcade-loader-gui impossibles"
+            return 1
+        fi
+        log "arcade-loader-gui déjà identique au dépôt DCG"
+        return 0
+    fi
     if ! chmod 755 "$staging" || ! mv -f "$staging" "$destination"; then
         rm -f "$staging"
         log "installation de arcade-loader-gui depuis le dépôt DCG impossible"
         return 1
     fi
-    log "arcade-loader-gui récupéré depuis $url"
+    log "arcade-loader-gui actualisé depuis $url"
 }
 
 check_update() {
@@ -385,6 +425,23 @@ check_openarcadeloader_update() (
 
 main() {
     mkdir -p "$(dirname "$LOG")" || return 1
+    case "$1" in
+        scan|stop|status) ;;
+        *)
+            if [ "${DCG_UPDATE_SERVICE_CHECKED:-0}" != 1 ]; then
+                local service
+                service="$(readlink -f "${BASH_SOURCE[0]}")" || {
+                    log "résolution du chemin du service impossible"
+                    return 1
+                }
+                update_dcg_arcade_service "$service" || return 1
+                if [ "$DCG_SERVICE_UPDATED" -eq 1 ]; then
+                    export DCG_UPDATE_SERVICE_CHECKED=1
+                    exec bash "$service" "$@"
+                fi
+            fi
+            ;;
+    esac
     case "$1" in
         start)
             if ! install_arcade_loader_desktop \
