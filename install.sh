@@ -225,6 +225,12 @@ for prefix in full dotnet11 dotnet48; do
         fi
     fi
 done
+# Le GUI Batocera vient du pack DCG, pas de la release Open Arcade Loader.
+cp -f "$SRC/system/dcg/emulators/openarcadeloader/arcade-loader-gui" \
+    "$DEST/system/dcg/emulators/openarcadeloader/arcade-loader-gui" \
+    || fail "copie de arcade-loader-gui depuis le pack DCG impossible"
+chmod 755 "$DEST/system/dcg/emulators/openarcadeloader/arcade-loader-gui" \
+    || fail "permissions de arcade-loader-gui impossibles"
 bash "$SRC/system/services/dcg_arcade_update" openarcadeloader \
     || fail "installation de la dernière release Open Arcade Loader impossible (voir /userdata/system/logs/dcg_arcade_update.log)"
 for f in arcade-loader arcade-loader-gui launcher.yaml linuxloader/linuxloader linuxloader/linuxloader64; do

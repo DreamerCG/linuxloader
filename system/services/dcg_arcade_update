@@ -58,6 +58,40 @@ install_arcade_loader_desktop() {
     fi
 }
 
+install_openarcadeloader_gui() {
+    local destination="$OPEN_WAL_DIR/arcade-loader-gui" staging
+    local url="$REPO_RAW/system/dcg/emulators/openarcadeloader/arcade-loader-gui"
+    if [ -f "$destination" ]; then
+        return 0
+    fi
+    mkdir -p "$OPEN_WAL_DIR" || {
+        log "création du dossier du GUI Open Arcade Loader impossible"
+        return 1
+    }
+    staging="$(mktemp "$OPEN_WAL_DIR/.arcade-loader-gui.XXXXXX")" || {
+        log "création du fichier temporaire arcade-loader-gui impossible"
+        return 1
+    }
+    if ! curl -fsSL --retry 3 --connect-timeout 10 --max-time 30 "$url" -o "$staging"; then
+        rm -f "$staging"
+        log "téléchargement de arcade-loader-gui impossible depuis $url"
+        return 1
+    fi
+    if ! sed -i 's/\r$//' "$staging" \
+        || ! grep -qx '#!/bin/sh' "$staging" \
+        || ! sh -n "$staging"; then
+        rm -f "$staging"
+        log "script arcade-loader-gui téléchargé invalide"
+        return 1
+    fi
+    if ! chmod 755 "$staging" || ! mv -f "$staging" "$destination"; then
+        rm -f "$staging"
+        log "installation de arcade-loader-gui depuis le dépôt DCG impossible"
+        return 1
+    fi
+    log "arcade-loader-gui récupéré depuis $url"
+}
+
 check_update() {
     mkdir -p "$(dirname "$LOG")"
 
@@ -175,6 +209,7 @@ check_openarcadeloader_update() (
     local release_json latest local_v update_dir archive checksum_file
     local expected_checksum checksum_name actual_checksum extracted release_dir release_v
     local tree file
+    install_openarcadeloader_gui || return 1
     if [ -f "$OPEN_WAL_DIR/launcher.yaml" ] \
         && ! enable_openarcadeloader_runner_install; then
         log "impossible d’activer runner_install dans launcher.yaml"
@@ -289,7 +324,7 @@ check_openarcadeloader_update() (
         return 1
     fi
     release_dir="$extracted/openarcadeloader"
-    for file in arcade-loader arcade-loader-gui squashfs-mount icon.png launcher.yaml VERSION \
+    for file in arcade-loader squashfs-mount icon.png launcher.yaml VERSION \
         linuxloader/linuxloader linuxloader/linuxloader64; do
         if [ ! -f "$release_dir/$file" ]; then
             log "fichier manquant dans Open Arcade Loader $latest : $file"
@@ -318,11 +353,7 @@ check_openarcadeloader_update() (
             return 1
         fi
     done
-    for file in arcade-loader arcade-loader-gui squashfs-mount icon.png; do
-        if [ "$file" = "arcade-loader-gui" ] && [ -f "$OPEN_WAL_DIR/$file" ]; then
-            log "fichier arcade-loader-gui installé localement conservé"
-            continue
-        fi
+    for file in arcade-loader squashfs-mount icon.png; do
         if ! install_release_file "$release_dir/$file" "$OPEN_WAL_DIR/$file" "$update_dir"; then
             log "installation du fichier Open Arcade Loader impossible : $file"
             return 1
