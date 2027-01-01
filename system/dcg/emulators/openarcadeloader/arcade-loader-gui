@@ -9,10 +9,16 @@ fi
 cd "$DIR" || exit 1
 # through the generator (rom "config"), as games: it gives SDL the pads' ES mappings
 EMULATORLAUNCHER=/userdata/system/dcg/configgen/run.py
+LOG=/userdata/system/logs/arcade-loader-gui.log
+trace() {
+    printf '%s\n' "$1" | tee "$LOG" >&2
+}
 # the emulator of this directory (windows-arcade-loader, openarcadeloader)
 EMULATOR=$(basename "$DIR")
-if [ -x "$EMULATORLAUNCHER" ]; then
-    exec "$EMULATORLAUNCHER" -system typex -emulator "$EMULATOR" -core "$EMULATOR" \
-        -rom config >/userdata/system/logs/arcade-loader-gui.log 2>&1
+if [ -f "$EMULATORLAUNCHER" ]; then
+    trace "[arcade-loader-gui] pid=$$ launching via python3 $EMULATORLAUNCHER -system typex -emulator $EMULATOR -core $EMULATOR -rom config"
+    exec python3 "$EMULATORLAUNCHER" -system typex -emulator "$EMULATOR" -core "$EMULATOR" \
+        -rom config >>"$LOG" 2>&1
 fi
-exec "$DIR/arcade-loader" gui --root "$DIR" >/userdata/system/logs/arcade-loader-gui.log 2>&1
+trace "[arcade-loader-gui] $EMULATORLAUNCHER is missing; falling back to $DIR/arcade-loader"
+exec "$DIR/arcade-loader" gui --root "$DIR" >>"$LOG" 2>&1
